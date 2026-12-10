@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+
 namespace MiniExcelLib.OpenXml.Tests.Helpers;
 
 /// <summary>
@@ -16,12 +18,16 @@ internal static class ZipEntryCompression
     /// <param name="LevelBits">The deflate level bits of the general purpose flag.</param>
     internal readonly record struct Info(ushort Method, ushort LevelBits);
 
+    // The fields of a zip file are little-endian whatever the byte order of the machine reading it is.
+    private static ushort UInt16At(byte[] zip, int offset) => BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(offset));
+    private static uint UInt32At(byte[] zip, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(offset));
+
     public static Dictionary<string, Info> Read(byte[] zip)
     {
         var eocd = -1;
         for (var i = zip.Length - 22; i >= 0; i--)
         {
-            if (BitConverter.ToUInt32(zip, i) == EndOfCentralDirectorySignature)
+            if (UInt32At(zip, i) == EndOfCentralDirectorySignature)
             {
                 eocd = i;
                 break;
@@ -29,19 +35,19 @@ internal static class ZipEntryCompression
         }
         Assert.True(eocd >= 0, "The end of central directory record was not found");
 
-        var entryCount = BitConverter.ToUInt16(zip, eocd + 10);
-        var offset = (int)BitConverter.ToUInt32(zip, eocd + 16);
+        var entryCount = UInt16At(zip, eocd + 10);
+        var offset = (int)UInt32At(zip, eocd + 16);
 
         var entries = new Dictionary<string, Info>();
         for (var n = 0; n < entryCount; n++)
         {
-            Assert.Equal(CentralDirectoryHeaderSignature, BitConverter.ToUInt32(zip, offset));
+            Assert.Equal(CentralDirectoryHeaderSignature, UInt32At(zip, offset));
 
-            var flags = BitConverter.ToUInt16(zip, offset + 8);
-            var method = BitConverter.ToUInt16(zip, offset + 10);
-            var nameLength = BitConverter.ToUInt16(zip, offset + 28);
-            var extraLength = BitConverter.ToUInt16(zip, offset + 30);
-            var commentLength = BitConverter.ToUInt16(zip, offset + 32);
+            var flags = UInt16At(zip, offset + 8);
+            var method = UInt16At(zip, offset + 10);
+            var nameLength = UInt16At(zip, offset + 28);
+            var extraLength = UInt16At(zip, offset + 30);
+            var commentLength = UInt16At(zip, offset + 32);
             var name = Encoding.UTF8.GetString(zip, offset + 46, nameLength);
 
             entries.Add(name, new Info(method, (ushort)(flags & DeflateLevelBits)));
@@ -55,7 +61,7 @@ internal static class ZipEntryCompression
     /// What System.IO.Compression itself writes for <paramref name="level"/> on the runtime running the tests.
     /// The level is only recorded from .NET 9 on, so on .NET 8 Fastest and Optimal look the same here.
     /// </summary>
-    public static Info Probe(CompressionLevel level)
+    private static Info Probe(CompressionLevel level)
     {
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -72,14 +78,30 @@ internal static class ZipEntryCompression
     /// Fails, listing the entries, if any entry of <paramref name="zip"/> was not compressed the way <paramref name="expected"/> is.
     /// </summary>
     public static void AssertAllCompressedAs(byte[] zip, CompressionLevel expected)
+        => AssertCompressedAs(zip, _ => expected);
+
+    /// <summary>
+    /// Fails, listing the entries, if any entry of <paramref name="zip"/> was not compressed the way
+    /// <paramref name="expectedLevelOf"/> says for its name, or if <paramref name="zip"/> has no entries at all.
+    /// </summary>
+    public static void AssertCompressedAs(byte[] zip, Func<string, CompressionLevel> expectedLevelOf)
     {
-        var expectedInfo = Probe(expected);
-        var mismatches = Read(zip)
-            .Where(entry => entry.Value != expectedInfo)
-            .Select(entry => $"{entry.Key}: method {entry.Value.Method}, level bits {entry.Value.LevelBits}")
-            .ToList();
+        var entries = Read(zip);
+        Assert.NotEmpty(entries);
+
+        var probes = new Dictionary<CompressionLevel, Info>();
+        var mismatches = new List<string>();
+        foreach (var (name, actual) in entries)
+        {
+            var level = expectedLevelOf(name);
+            if (!probes.TryGetValue(level, out var expected))
+                probes[level] = expected = Probe(level);
+
+            if (actual != expected)
+                mismatches.Add($"{name}: method {actual.Method}, level bits {actual.LevelBits}, expected {level} (method {expected.Method}, level bits {expected.LevelBits})");
+        }
 
         Assert.True(mismatches.Count == 0,
-            $"Expected every entry to be compressed as {expected} (method {expectedInfo.Method}, level bits {expectedInfo.LevelBits}), but:{Environment.NewLine}{string.Join(Environment.NewLine, mismatches)}");
+            $"Some entries were not compressed at the expected level:{Environment.NewLine}{string.Join(Environment.NewLine, mismatches)}");
     }
 }
