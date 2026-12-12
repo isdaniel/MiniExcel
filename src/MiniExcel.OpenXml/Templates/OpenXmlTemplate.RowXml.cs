@@ -11,21 +11,54 @@ internal partial class OpenXmlTemplate
     private XElement? _rowScope;
     private string _rowScopeStartTag = string.Empty;
     private string _rowScopeEndTag = string.Empty;
+    private XmlParserContext? _rowParserContext;
 
     // the declarations of the sheetData that the worksheet does not make already, they are written on <sheetData>
     private List<XAttribute> _sheetDataDeclarations = [];
 
-    // no indentation, and a declaration that a child repeats from the scope is left out
-    private const SaveOptions ScopeSaveOptions = SaveOptions.DisableFormatting | SaveOptions.OmitDuplicateNamespaces;
-
     private XElement RowScope => _rowScope ?? throw new InvalidOperationException("The namespaces of the rows are set when a sheet is written.");
 
-    private void SetRowScope(XElement worksheet, XElement sheetData)
+    private sealed class ScopedXmlSerializer : IDisposable
     {
-        var scope = new XElement(SpreadsheetNs + "scope");
+        private readonly StringBuilder _buffer = new();
+        private readonly XmlWriter _writer;
 
-        foreach (var declaration in GetPrefixDeclarations(worksheet))
-            scope.Add(new XAttribute(declaration.Name, declaration.Value));
+        internal ScopedXmlSerializer()
+        {
+            _writer = XmlWriter.Create(_buffer, new XmlWriterSettings
+            {
+                ConformanceLevel = ConformanceLevel.Fragment,
+                OmitXmlDeclaration = true,
+                NamespaceHandling = NamespaceHandling.OmitDuplicates
+            });
+        }
+
+        internal string Serialize(XElement element)
+        {
+            // Each call flushes a complete fragment, so the next row can reuse the same buffers.
+            _buffer.Clear();
+            element.WriteTo(_writer);
+            _writer.Flush();
+            return _buffer.ToString();
+        }
+
+        internal string SerializeContent(XElement scope)
+        {
+            var xml = Serialize(scope);
+            var start = GetContentStart(xml);
+            var end = GetContentEnd(xml);
+            return end <= start ? string.Empty : xml.Substring(start, end - start);
+        }
+
+        public void Dispose() => _writer.Dispose();
+    }
+
+    private static XElement CreateWorksheetScope(XElement worksheet) =>
+        new(SpreadsheetNs + "scope", GetPrefixDeclarations(worksheet), new XAttribute("xmlns", Schemas.SpreadsheetmlXmlMain));
+
+    private void SetRowScope(XElement worksheetScope, XElement sheetData, ScopedXmlSerializer serializer)
+    {
+        var scope = new XElement(worksheetScope);
 
         // a declaration that repeats a prefix and namespace of the worksheet is left out, the others are written on <sheetData>
         _sheetDataDeclarations = [];
@@ -38,15 +71,15 @@ internal partial class OpenXmlTemplate
             _sheetDataDeclarations.Add(new XAttribute(declaration.Name, declaration.Value));
         }
 
-        // the default namespace comes last: XLinq prefers the declaration made last, and the elements get no prefix
-        scope.Add(new XAttribute("xmlns", Schemas.SpreadsheetmlXmlMain));
+        PreferDefaultNamespace(scope);
         _rowScope = scope;
+        _rowParserContext = null;
 
         // what surrounds the rows when they are parsed: the scope with a child, split around it
         var probe = new XElement(scope);
         probe.Add(new XElement(SpreadsheetNs + "row"));
 
-        var xml = probe.ToString(ScopeSaveOptions);
+        var xml = serializer.Serialize(probe);
         _rowScopeStartTag = xml.Substring(0, GetContentStart(xml));
         _rowScopeEndTag = xml.Substring(GetContentEnd(xml));
     }
@@ -54,9 +87,28 @@ internal partial class OpenXmlTemplate
     private static IEnumerable<XAttribute> GetPrefixDeclarations(XElement element) =>
         element.Attributes().Where(a => a.IsNamespaceDeclaration && a.Name.Namespace == XNamespace.Xmlns);
 
+    // XLinq prefers the last declaration for a namespace.
+    private static void PreferDefaultNamespace(XElement scope)
+    {
+        if (scope.Attribute("xmlns") is { NextAttribute: not null } declaration)
+        {
+            declaration.Remove();
+            scope.Add(declaration);
+        }
+    }
+
+    [CreateSyncVersion]
+    private static async Task WriteElementInScopeAsync(XmlWriter writer, XElement worksheetScope, XElement element, ScopedXmlSerializer serializer, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var scope = new XElement(worksheetScope);
+        scope.Add(element);
+        await writer.WriteRawAsync(serializer.SerializeContent(scope)).ConfigureAwait(false);
+    }
+
     // The start tag (without its '>') and the end tag of a row, serialized in the scope so that the namespaces of the attributes
     // are kept and their values escaped. The attribute r without a namespace is the row index and is written on its own.
-    private (string StartTag, string EndTag) SerializeRowTags(XElement row)
+    private (string StartTag, string EndTag, string? AddedPrefix) SerializeRowTags(XElement row, ScopedXmlSerializer serializer)
     {
         // an empty string as the content: the element has an end tag of its own
         var tag = new XElement(row.Name, string.Empty);
@@ -72,18 +124,21 @@ internal partial class OpenXmlTemplate
         var scope = new XElement(RowScope);
         scope.Add(tag);
 
+        string? addedPrefix = null;
         // a row with another default namespace needs a prefix for its own name, which XLinq does not make up for an element
         if (tag.Attribute("xmlns") is not null && tag.GetPrefixOfNamespace(SpreadsheetNs) is null)
-            tag.Add(new XAttribute(XNamespace.Xmlns + GetUnusedPrefix(tag), Schemas.SpreadsheetmlXmlMain));
+        {
+            addedPrefix = GetUnusedPrefix(tag);
+            tag.Add(new XAttribute(XNamespace.Xmlns + addedPrefix, Schemas.SpreadsheetmlXmlMain));
+        }
 
-        var xml = SerializeRows(scope);
+        var xml = serializer.SerializeContent(scope);
 
         // XLinq escapes the '<' of the values of the attributes
         var endTagStart = xml.LastIndexOf("</", StringComparison.Ordinal);
-        return (xml.Substring(0, endTagStart - 1), xml.Substring(endTagStart));
+        return (xml.Substring(0, endTagStart - 1), xml.Substring(endTagStart), addedPrefix);
     }
 
-    // a prefix that the scope and the row do not declare: the cells are serialized apart from the tag and cannot refer to it
     private static string GetUnusedPrefix(XElement element)
     {
         var prefix = "x";
@@ -95,10 +150,12 @@ internal partial class OpenXmlTemplate
 
     // the children of a row as text. The children are serialized apart from their row, so the declarations that the row makes
     // itself (xmlns="" for instance) must be in the scope too: a child that declares the namespace of the worksheet again
-    // would lose that declaration, as a repeat, and move out of the namespace of the worksheet. The declarations of the
-    // template that the worksheet makes already are not in the scope.
-    private string SerializeRowContent(XElement row)
+    // would lose that declaration, as a repeat, and move out of the namespace of the worksheet.
+    private string SerializeRowContent(XElement row, string? addedPrefix, ScopedXmlSerializer serializer)
     {
+        if (row.FirstNode is null)
+            return string.Empty;
+
         var scope = new XElement(RowScope);
 
         foreach (var declaration in row.Attributes())
@@ -113,25 +170,13 @@ internal partial class OpenXmlTemplate
                 scope.Name = XNamespace.Get(declaration.Value) + scope.Name.LocalName;
         }
 
-        // a prefix that the row binds to the namespace of the worksheet must not be preferred to the default namespace
-        if (scope.Attribute("xmlns") is { NextAttribute: not null } defaultDeclaration)
-        {
-            defaultDeclaration.Remove();
-            scope.Add(defaultDeclaration);
-        }
+        // Cells must also inherit a prefix introduced by the rendered row tag, not just declarations in the template.
+        if (addedPrefix is not null)
+            scope.Add(new XAttribute(XNamespace.Xmlns + addedPrefix, Schemas.SpreadsheetmlXmlMain));
 
+        PreferDefaultNamespace(scope);
         scope.Add(row.Nodes());
-        return SerializeRows(scope);
-    }
-
-    // the content of a scope that was returned by ParseRows
-    private static string SerializeRows(XElement scope)
-    {
-        var xml = scope.ToString(ScopeSaveOptions);
-
-        var start = GetContentStart(xml);
-        var end = GetContentEnd(xml);
-        return end <= start ? string.Empty : xml.Substring(start, end - start);
+        return serializer.SerializeContent(scope);
     }
 
     // the scope is returned, with the nodes that were parsed as its content, so that they are in the namespaces of the worksheet
@@ -139,6 +184,181 @@ internal partial class OpenXmlTemplate
     {
         _ = RowScope;
         return XElement.Parse(_rowScopeStartTag + xml + _rowScopeEndTag);
+    }
+
+    private static string ReplaceCollectionPlaceholders(string rowXml, MatchEvaluator replacement)
+    {
+        if (!NeedsTokenizedReplacement(rowXml))
+            return TemplateRegex.Replace(rowXml, replacement);
+
+        return TemplateWithXmlTokensRegex.Replace(rowXml, match =>
+        {
+            if (match.Groups[1].Success)
+                return replacement(match);
+
+            if (match.Groups["instruction"].Success)
+                return LiteralTemplateRegex.Replace(match.Value, replacement);
+
+            var cdata = match.Groups["cdata"];
+            if (!cdata.Success)
+            {
+                var content = rowXml.Substring(match.Index + "<!--".Length, match.Length - "<!--".Length - "-->".Length);
+                var filled = LiteralTemplateRegex.Replace(content, replacement);
+                if (filled.IndexOf("--", StringComparison.Ordinal) >= 0 || filled.EndsWith("-", StringComparison.Ordinal))
+                    throw new XmlException("A template replacement produced an invalid XML comment.");
+
+                return ReferenceEquals(content, filled) ? match.Value : "<!--" + filled + "-->";
+            }
+
+            var text = cdata.Value;
+            var placeholder = LiteralTemplateRegex.Match(text);
+            if (!placeholder.Success)
+                return match.Value;
+
+            // Replacements are already XML-escaped, so emit the result as ordinary text and escape the literal fragments.
+            var result = new StringBuilder(text.Length);
+            var start = 0;
+            for (; placeholder.Success; placeholder = placeholder.NextMatch())
+            {
+                result.Append(System.Security.SecurityElement.Escape(text.Substring(start, placeholder.Index - start)));
+                result.Append(replacement(placeholder));
+                start = placeholder.Index + placeholder.Length;
+            }
+
+            result.Append(System.Security.SecurityElement.Escape(text.Substring(start)));
+            var filledText = result.ToString();
+            // Readers that skip whitespace would lose a whitespace-only value outside CDATA.
+            return filledText.Length != 0 && string.IsNullOrWhiteSpace(filledText)
+                ? "<![CDATA[" + filledText + "]]>"
+                : filledText;
+        });
+    }
+
+    private static bool NeedsTokenizedReplacement(string rowXml)
+    {
+        if (rowXml.IndexOf("<?", StringComparison.Ordinal) >= 0)
+            return true;
+
+        var start = rowXml.IndexOf("<!", StringComparison.Ordinal);
+        while (start >= 0)
+        {
+            if (!rowXml.AsSpan(start).StartsWith("<!--".AsSpan(), StringComparison.Ordinal))
+                return true;
+
+            var contentStart = start + "<!--".Length;
+            var end = rowXml.IndexOf("--", contentStart, StringComparison.Ordinal);
+            if (end < 0 || !rowXml.AsSpan(end).StartsWith("-->".AsSpan(), StringComparison.Ordinal) ||
+                rowXml.IndexOf("{{", contentStart, end - contentStart, StringComparison.Ordinal) >= 0)
+                return true;
+
+            start = rowXml.IndexOf("<!", end + "-->".Length, StringComparison.Ordinal);
+        }
+
+        return false;
+    }
+
+    private static bool CanRemoveEmptyCellValuesDirectly(XElement row)
+    {
+        // Check namespaces and element positions once on the template, before values are written as escaped text.
+        foreach (var element in row.Descendants())
+        {
+            if (element.Name.LocalName == "v" &&
+                (element.Name != SpreadsheetNs + "v" || element.Parent?.Name != SpreadsheetNs + "c" ||
+                 element.Parent?.Parent != row || element.HasElements))
+                return false;
+        }
+
+        return true;
+    }
+
+    private string RemoveEmptyCellValues(string rowXml, bool canRemoveDirectly)
+    {
+        // The serializer always double-quotes t; check the rendered type in case it came from a placeholder.
+        if (canRemoveDirectly && rowXml.IndexOf("<!", StringComparison.Ordinal) < 0 &&
+            rowXml.IndexOf("<?", StringComparison.Ordinal) < 0 &&
+            rowXml.IndexOf(" t=\"" + ExcelDataTypes.CalculatedString + "\"", StringComparison.Ordinal) < 0)
+            return EmptyCellValueRegex.Replace(rowXml, string.Empty);
+
+        var candidate = EmptyCellValueRegex.Match(rowXml);
+        if (!candidate.Success)
+            return rowXml;
+
+        // Validate exact matches against the XML reader's element positions, without rebuilding the row or touching other values.
+        using var reader = new XmlTextReader(rowXml, XmlNodeType.Element, _rowParserContext ??= CreateRowParserContext())
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null
+        };
+        var inRow = false;
+        var inCleanableCell = false;
+        var line = 1;
+        var lineStart = 0;
+        var firstRemoval = -1;
+        var lastRemovalEnd = 0;
+        StringBuilder? result = null;
+
+        // Consume the whole fragment so the namespace context is back in worksheet scope for the next row.
+        while (reader.Read())
+        {
+            if (reader.NodeType != XmlNodeType.Element || !candidate.Success)
+                continue;
+
+            if (reader.Depth == 0)
+                inRow = reader.LocalName == "row" && reader.NamespaceURI == Schemas.SpreadsheetmlXmlMain;
+            else if (reader.Depth == 1)
+                inCleanableCell = inRow && reader.LocalName == "c" && reader.NamespaceURI == Schemas.SpreadsheetmlXmlMain &&
+                    reader.GetAttribute("t") != ExcelDataTypes.CalculatedString;
+
+            if (reader.Depth != 2 || !inCleanableCell || reader.LocalName != "v" || reader.NamespaceURI != Schemas.SpreadsheetmlXmlMain)
+                continue;
+
+            while (line < reader.LineNumber)
+            {
+                var lineEnd = lineStart + rowXml.AsSpan(lineStart).IndexOfAny('\r', '\n');
+                lineStart = lineEnd + 1;
+                if (rowXml[lineEnd] == '\r' && lineStart < rowXml.Length && rowXml[lineStart] == '\n')
+                    lineStart++;
+                line++;
+            }
+
+            // LinePosition points to the first character of the name, just after '<'.
+            var elementStart = lineStart + reader.LinePosition - 2;
+            while (candidate.Success && candidate.Index < elementStart)
+                candidate = candidate.NextMatch();
+
+            if (!candidate.Success || candidate.Index != elementStart)
+                continue;
+
+            if (firstRemoval < 0)
+            {
+                firstRemoval = elementStart;
+            }
+            else
+            {
+                result ??= new StringBuilder(rowXml.Length).Append(rowXml, 0, firstRemoval);
+                result.Append(rowXml, lastRemovalEnd, elementStart - lastRemovalEnd);
+            }
+
+            lastRemovalEnd = elementStart + candidate.Length;
+            candidate = candidate.NextMatch();
+        }
+
+        if (result is not null)
+            return result.Append(rowXml, lastRemovalEnd, rowXml.Length - lastRemovalEnd).ToString();
+
+        return firstRemoval >= 0 ? rowXml.Remove(firstRemoval, lastRemovalEnd - firstRemoval) : rowXml;
+    }
+
+    private XmlParserContext CreateRowParserContext()
+    {
+        var scope = RowScope;
+        var names = new NameTable();
+        var namespaces = new XmlNamespaceManager(names);
+        namespaces.AddNamespace(string.Empty, scope.GetDefaultNamespace().NamespaceName);
+        foreach (var declaration in GetPrefixDeclarations(scope))
+            namespaces.AddNamespace(declaration.Name.LocalName, declaration.Value);
+
+        return new XmlParserContext(names, namespaces, null, XmlSpace.None);
     }
 
     // a declaration of the template, e.g. on a row, that the output makes already: the same prefix bound to the same namespace

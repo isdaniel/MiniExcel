@@ -16,6 +16,7 @@ public class TemplateMarkupTests
     private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static readonly XNamespace X14Ac = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac";
     private static readonly XNamespace Revision = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision";
+    private static readonly XNamespace LocalExtension = "urn:local-extension";
 
     private readonly OpenXmlTemplater _templater = MiniExcelV2.Templaters.GetOpenXmlTemplater();
     private readonly OpenXmlImporter _importer = MiniExcelV2.Importers.GetOpenXmlImporter();
@@ -52,8 +53,6 @@ public class TemplateMarkupTests
         return copy;
     }
 
-    // ------------------------------------------------ rows rendered from collections and single values
-
     [Fact]
     public void CollectionRows_AreWrittenAsCompactMarkup()
     {
@@ -85,6 +84,37 @@ public class TemplateMarkupTests
         Assert.Equal("item-19", sheet.Cell("A22").GetString());
         Assert.Equal(19, sheet.Cell("B22").GetDouble());
         Assert.Equal("note 19", sheet.Cell("C22").GetString());
+    }
+
+    [Fact]
+    public void FixedRows_KeepSparseRowHeightAndLiteralMarkup()
+    {
+        using var template = NewTemplateWithCellMarkup(ws =>
+        {
+            ws.Cell("A1").Value = "{{title}}";
+            ws.Row(2).Height = 18;
+            ws.Cell("A3").Value = "placeholder";
+        }, "A3", """
+            <x:c r="A3" t="inlineStr"><!-- literal <c> > --><x:is><x:t><![CDATA[<c></c> >]]></x:t></x:is></x:c>
+            """);
+
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { title = "Report" });
+        var sheetXml = SheetMarkupAssert.ReadSheetXml(filled);
+        SheetMarkupAssert.AssertCompact(sheetXml, minimumCells: 2);
+
+        var rows = XDocument.Parse(sheetXml).Descendants(Main + "row").ToList();
+        Assert.Equal(["1", "2", "3"], rows.Select(row => (string?)row.Attribute("r")));
+        var emptyRow = rows[1];
+        Assert.Equal("18", (string?)emptyRow.Attribute("ht"));
+        Assert.Equal("1", (string?)emptyRow.Attribute("customHeight"));
+        Assert.Empty(emptyRow.Elements());
+
+        var cells = ReadCellTexts(filled);
+        Assert.Equal(["A1", "A3"], cells.Keys.Order());
+        Assert.Equal("Report", cells["A1"]);
+        Assert.Equal("<c></c> >", cells["A3"]);
+        Assert.Equal(" literal <c> > ", Assert.Single(rows[2].DescendantNodes().OfType<XComment>()).Value);
     }
 
     [Fact]
@@ -127,18 +157,22 @@ public class TemplateMarkupTests
         {
             ws.Cell("A1").Value = "{{items.name}}";
             ws.Cell("B1").Value = "@if(score >= 90)\nexcellent\n@elseif(score >= 60)\nPass {{items.name}}\n@else\nfail\n@endif";
+            ws.Cell("C1").Value = "{{items.qty}}";
         });
 
         var items = new[]
         {
-            new { name = "Jack", score = 95 },
-            new { name = "Lisa", score = 70 },
-            new { name = "Neo", score = 60 },
-            new { name = "Mike", score = 59 },
+            new { name = "Jack", score = 95, qty = (int?)null },
+            new { name = "Lisa", score = 70, qty = (int?)7 },
+            new { name = "Neo", score = 60, qty = (int?)null },
+            new { name = "Mike", score = 59, qty = (int?)null },
         };
         using var filled = Fill(template, new { items });
 
-        SheetMarkupAssert.AssertCompact(SheetMarkupAssert.ReadSheetXml(filled), minimumCells: 8);
+        var sheetXml = SheetMarkupAssert.ReadSheetXml(filled);
+        SheetMarkupAssert.AssertCompact(sheetXml, minimumCells: 12);
+        var numericValues = XDocument.Parse(sheetXml).Descendants(Main + "v");
+        Assert.Equal("7", Assert.Single(numericValues).Value);
 
         using var output = Open(filled);
         var sheet = output.Worksheet(1);
@@ -452,21 +486,42 @@ public class TemplateMarkupTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void NumericCellWithoutAValue_IsWrittenWithoutAnEmptyValueElement(bool rowBindsAnotherPrefix)
+    [InlineData(null, true)]
+    [InlineData("y", true)]
+    [InlineData("x1", true)]
+    [InlineData("x1", false)]
+    public void NumericCellWithoutAValue_IsWrittenWithoutAnEmptyValueElement(string? rowPrefix, bool includeForeignValue)
     {
-        // Breaks if: the <v> of a numeric cell whose value is missing stays, empty (it is not a number): the cleanup does not
-        // find it under the prefix that the cells are written with. A prefix that a row binds to the SpreadsheetML namespace
-        // must not make the cells use it instead of the default namespace.
+        var extension = XNamespace.Get("urn:test-extension");
+        var foreignValue = includeForeignValue
+            ? """<x:extLst><x:ext uri="urn:test-extension" xmlns:other="urn:test-extension"><other:v></other:v></x:ext></x:extLst>"""
+            : "";
         using var template = NewTemplateWithCellMarkup(ws =>
         {
             ws.Cell("A1").Value = "{{items.name}}";
             ws.Cell("B1").Value = "x";
-        }, "B1", "<x:c r=\"B1\"><x:v>{{items.qty}}</x:v></x:c>");
+        }, "B1", """<x:c r="B1"><x:v xmlns:meta="urn:test-metadata">{{items.qty}}</x:v>""" + foreignValue + "</x:c>");
 
-        if (rowBindsAnotherPrefix)
-            SheetHelper.ReplaceFirstSheetXml(template.FilePath, SheetMarkupAssert.ReadSheetXml(template.FilePath).Replace("<x:row ", $"<x:row xmlns:y=\"{Main.NamespaceName}\" "));
+        if (rowPrefix is not null)
+        {
+            var document = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(template.FilePath));
+            var worksheet = document.Root!;
+            var row = Assert.Single(worksheet.Descendants(Main + "row"));
+
+            if (rowPrefix == "x1")
+            {
+                // FillTemplate drops q. The row cannot use the default namespace or the occupied x prefix.
+                worksheet.SetAttributeValue(XNamespace.Xmlns + "q", Main.NamespaceName);
+                worksheet.SetAttributeValue(XNamespace.Xmlns + "x", "urn:occupied");
+                row.SetAttributeValue("xmlns", "");
+            }
+            else
+            {
+                row.SetAttributeValue(XNamespace.Xmlns + rowPrefix, Main.NamespaceName);
+            }
+
+            SheetHelper.ReplaceFirstSheetXml(template.FilePath, document.ToString(System.Xml.Linq.SaveOptions.DisableFormatting));
+        }
 
         var items = new[]
         {
@@ -477,13 +532,214 @@ public class TemplateMarkupTests
         _templater.FillTemplate(path.ToString(), template.FilePath, new Dictionary<string, object?> { ["items"] = items });
 
         using var stream = File.OpenRead(path.ToString());
-        var sheet = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(stream));
+        var sheetXml = SheetMarkupAssert.ReadSheetXml(stream);
+        if (rowPrefix is not null)
+            Assert.Contains($"<{rowPrefix}:row ", sheetXml);
+
+        var sheet = XDocument.Parse(sheetXml);
         Assert.DoesNotContain(sheet.Descendants(Main + "v"), v => v.Value.Trim().Length == 0);
+        var missingCell = Assert.Single(sheet.Descendants(Main + "c"), c => c.Attribute("r")?.Value == "B1");
+        if (includeForeignValue)
+            Assert.Empty(Assert.Single(missingCell.Descendants(extension + "v")).Value);
 
         var cells = ReadCellTexts(stream);
         Assert.Equal(["A1", "A2", "B1", "B2"], cells.Keys.Order());
         Assert.Equal("", cells["B1"]);
         Assert.Equal("2", cells["B2"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EmptyNumericValue_PreservesMetadata(bool includeComment)
+    {
+        var comment = includeComment ? "<!-- Keep the blank value's metadata -->" : "";
+        using var template = NewTemplateWithCellMarkup(ws =>
+        {
+            ws.Cell("A1").Value = "{{items.name}}";
+            ws.Cell("B1").Value = "placeholder";
+            ws.Cell("C1").Value = "{{items.qty}}";
+        }, "B1", """
+            <x:c r="B1"><x:v xmlns:meta="urn:test-metadata" mc:Ignorable="meta" mc:PreserveAttributes="meta:keep" meta:keep="withheld">{{items.qty}}</x:v></x:c>
+            """ + comment);
+
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items = new[] { new { name = "a", qty = (int?)null } } });
+        var cells = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled)).Descendants(Main + "c")
+            .ToDictionary(c => (string)c.Attribute("r")!);
+
+        var value = Assert.Single(cells["B1"].Elements(Main + "v"));
+        Assert.Empty(value.Value);
+        Assert.Equal("withheld", (string?)value.Attribute(XName.Get("keep", "urn:test-metadata")));
+        Assert.Equal("meta:keep", (string?)value.Attribute(XName.Get("PreserveAttributes", "http://schemas.openxmlformats.org/markup-compatibility/2006")));
+        Assert.Null(cells["C1"].Element(Main + "v"));
+    }
+
+    [Fact]
+    public void EmptyNumericValues_DoNotRemoveWhitespaceFormulaCache()
+    {
+        using var template = NewTemplateWithCellMarkup(ws =>
+        {
+            ws.Cell("A1").Value = "line one\n{{items.name}}";
+            ws.Cell("B1").Value = "{{items.qty}}";
+            ws.Cell("C1").Value = "formula";
+            ws.Cell("D1").Value = "{{items.qty}}";
+        }, "C1", """<x:c r="C1" t="str"><!-- <v></v> --><x:f>" "</x:f><x:v><![CDATA[ ]]></x:v></x:c>""");
+
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items = new[] { new { name = "a", qty = (int?)null } } });
+
+        var cells = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled)).Descendants(Main + "c")
+            .ToDictionary(c => (string)c.Attribute("r")!);
+        Assert.Null(cells["B1"].Element(Main + "v"));
+        Assert.Null(cells["D1"].Element(Main + "v"));
+        Assert.Equal("\" \"", cells["C1"].Element(Main + "f")?.Value);
+        Assert.Equal(" ", cells["C1"].Element(Main + "v")?.Value);
+        Assert.Equal(" <v></v> ", Assert.Single(cells["C1"].Nodes().OfType<XComment>()).Value);
+    }
+
+    [Theory]
+    [InlineData(" ", null)]
+    [InlineData("\u00A0", 7)]
+    public void StringFormulaCache_PreservesWhitespace(string expected, int? qty)
+    {
+        var cache = expected == " "
+            ? """<x:f>" "</x:f><x:v xml:space="preserve"> </x:v>"""
+            : """
+              <x:f>CHAR(160)</x:f><x:v xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:meta="urn:test-metadata" mc:Ignorable="meta" meta:keep="yes">&#160;</x:v>
+              """;
+        using var template = NewTemplateWithCellMarkup(ws =>
+        {
+            ws.Cell("A1").Value = "{{items.name}}";
+            ws.Cell("B1").Value = "{{items.qty}}";
+            ws.Cell("C1").Value = "formula";
+        }, "C1", """<x:c r="C1" t="str">""" + cache + "</x:c>");
+
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items = new[] { new { name = "a", qty } } });
+
+        var sheet = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled));
+        var numericCell = Assert.Single(sheet.Descendants(Main + "c"), c => (string?)c.Attribute("r") == "B1");
+        Assert.Equal(qty?.ToString(CultureInfo.InvariantCulture), numericCell.Element(Main + "v")?.Value);
+
+        filled.Position = 0;
+        var row = Assert.Single(_importer.Query(filled));
+        Assert.Equal(expected, (string?)row.C);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CollectionPlaceholdersInsideProcessingInstructions_AcceptAngleBrackets(bool includeCData)
+    {
+        var text = includeCData ? "<![CDATA[{{items.name}}]]>" : "{{items.name}}";
+        using var template = NewTemplateWithCellMarkup(ws => ws.Cell("A1").Value = "placeholder", "A1",
+            $"""<x:c r="A1" t="inlineStr"><x:is><x:t>{text}</x:t></x:is></x:c>""" +
+            """<?metadata owner={{items.dept>name}}?>""");
+
+        var items = new[] { new Dictionary<string, object?> { ["name"] = "a", ["dept>name"] = "HR" } };
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items });
+
+        var sheet = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled));
+        var instruction = Assert.Single(sheet.DescendantNodes().OfType<XProcessingInstruction>());
+        Assert.Equal("metadata", instruction.Target);
+        Assert.Equal("owner=HR", instruction.Data);
+        Assert.Equal("a", ReadCellTexts(filled)["A1"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CollectionPlaceholdersInsideComments_AcceptAngleBrackets(bool includeInstruction)
+    {
+        var instruction = includeInstruction ? "<?metadata {{items.name}}?>" : "";
+        using var template = NewTemplateWithCellMarkup(ws => ws.Cell("A1").Value = "placeholder", "A1",
+            """<x:c r="A1" t="inlineStr"><x:is><x:t>{{items.name}}</x:t></x:is></x:c><!-- producer metadata --><!-- {{items.dept>name}} / {{items.dept<name}} -->""" +
+            instruction);
+
+        var items = new[] { new Dictionary<string, object?> { ["name"] = "a", ["dept>name"] = "HR", ["dept<name"] = "Central" } };
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items });
+
+        var sheet = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled));
+        Assert.Equal([" producer metadata ", " HR / Central "], sheet.DescendantNodes().OfType<XComment>().Select(c => c.Value));
+        if (includeInstruction)
+            Assert.Equal("a", Assert.Single(sheet.DescendantNodes().OfType<XProcessingInstruction>()).Data);
+        Assert.Equal("a", ReadCellTexts(filled)["A1"]);
+    }
+
+    [Fact]
+    public void CollectionPlaceholderThatBreaksAnXmlComment_Throws()
+    {
+        using var template = NewTemplateWithCellMarkup(ws => ws.Cell("A1").Value = "placeholder", "A1", """
+            <x:c r="A1" t="inlineStr"><x:is><x:t>{{items.name}}</x:t></x:is></x:c><!-- owner={{items.dept>name}} -->
+            """);
+
+        var items = new[] { new Dictionary<string, object?> { ["name"] = "a", ["dept>name"] = "A--B" } };
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = new MemoryStream();
+        Assert.Throws<System.Xml.XmlException>(() => _templater.FillTemplate(filled, source, new { items }));
+    }
+
+    [Fact]
+    public void PlaceholdersInsideCData_KeepLiteralTextAndEscapeInsertedValues()
+    {
+        using var template = NewTemplateWithCellMarkup(ws =>
+        {
+            ws.Cell("A1").Value = "{{items.name}}";
+            ws.Cell("B1").Value = "placeholder";
+        }, "B1", """
+            <x:c r="B1" t="inlineStr"><x:is><x:t><![CDATA[<literal & {{items.dept>name}} / {{items.dept<name}}]]></x:t></x:is></x:c>
+            """);
+
+        var items = new[]
+        {
+            new Dictionary<string, object?> { ["name"] = "a", ["dept>name"] = "HR & <ops> ]]> {{items.name}}", ["dept<name"] = "West" },
+            new Dictionary<string, object?> { ["name"] = "b", ["dept>name"] = "IT", ["dept<name"] = "East" }
+        };
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items });
+
+        var cells = ReadCellTexts(filled);
+        Assert.Equal("a", cells["A1"]);
+        Assert.Equal("b", cells["A2"]);
+        Assert.Equal("<literal & HR & <ops> ]]> {{items.name}} / West", cells["B1"]);
+        Assert.Equal("<literal & IT / East", cells["B2"]);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task CDataPlaceholderInStringFormulaCache_PreservesSpace(bool reparseRow, bool asynchronous)
+    {
+        using var template = NewTemplateWithCellMarkup(ws =>
+        {
+            ws.Cell("A1").Value = "{{items.name}}";
+            ws.Cell("B1").Value = "placeholder";
+            if (reparseRow)
+                ws.Cell("C1").Value = "$=1+1";
+        }, "B1", """<x:c r="B1" t="str"><x:f>" "</x:f><x:v><![CDATA[{{items.label}}]]></x:v></x:c>""");
+
+        var values = new { items = new[] { new { name = "a", label = " " } } };
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = new MemoryStream();
+        if (asynchronous)
+            await _templater.FillTemplateAsync(filled, source, values);
+        else
+            _templater.FillTemplate(filled, source, values);
+
+        var cells = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled), System.Xml.Linq.LoadOptions.PreserveWhitespace)
+            .Descendants(Main + "c").ToDictionary(c => (string)c.Attribute("r")!);
+        if (reparseRow)
+            Assert.Equal("1+1", cells["C1"].Element(Main + "f")?.Value);
+
+        Assert.Equal(" ", cells["B1"].Element(Main + "v")?.Value);
+        filled.Position = 0;
+        var row = Assert.Single(_importer.Query(filled));
+        Assert.Equal(" ", (string?)row.B);
     }
 
     [Fact]
@@ -609,6 +865,16 @@ public class TemplateMarkupTests
     }
 
     [Fact]
+    public void CompactMarkup_AllowsNamespaceAliases()
+    {
+        SheetMarkupAssert.AssertCompact($"""
+            <worksheet xmlns="{Main}" xmlns:a="urn:test-extension" xmlns:b="urn:test-extension">
+            <sheetData><row r="1" a:flag="yes"><c r="A1" b:flag="yes"><v>1</v></c></row></sheetData>
+            </worksheet>
+            """, minimumCells: 1);
+    }
+
+    [Fact]
     public void DeclarationsOfTheTemplate_AreNotCopiedToTheRowsAndCells()
     {
         // Breaks if: the declarations that a template carries on its own rows and cells (written by other tools) are
@@ -665,15 +931,13 @@ public class TemplateMarkupTests
     [Fact]
     public void RowThatDeclaresThePrefixR_KeepsItsCellsWellFormed()
     {
-        // Breaks if: a declaration of the prefix r on a row is left out when the row is written, together with the row index (the
-        // attribute r, which is written on its own). The cells of the row use that prefix, and the part is not well formed
-        // anymore ('r' is an undeclared prefix). Before the markup was compact each cell carried its own declaration.
+        // A namespaced attribute cannot fall back to the default namespace if the row loses its xmlns:r declaration.
+        var extension = XNamespace.Get("urn:test-row-metadata");
         using var template = RewriteFirstSheet(PathHelper.GetFile("xlsx/TestTemplateBasicIEmumerableFill.xlsx"), xml =>
         {
             xml = xml.Replace(" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"", "");
-            xml = xml.Replace("<row ", $"<row xmlns:r=\"{Main.NamespaceName}\" ");
-            xml = xml.Replace("<c ", "<r:c ").Replace("</c>", "</r:c>");
-            return xml.Replace("<v>", "<r:v>").Replace("</v>", "</r:v>");
+            xml = xml.Replace("<row ", $"<row xmlns:r=\"{extension}\" ");
+            return xml.Replace("<c ", """<c r:keep="yes" """);
         });
 
         // the worksheet has no other binding of the prefix r
@@ -690,8 +954,9 @@ public class TemplateMarkupTests
         using var path = AutoDeletingPath.Create();
         _templater.FillTemplate(path.ToString(), template.FilePath, new { employees });
 
-        // loading each worksheet part proves that it is well formed
-        AssertElementsAreInSpreadsheetNamespace(path.ToString(), "row", "c");
+        var cells = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(path.ToString())).Descendants(Main + "c");
+        var cell = Assert.Single(cells, c => (string?)c.Attribute("r") == "A2");
+        Assert.Equal("yes", (string?)cell.Attribute(extension + "keep"));
 
         using var output = new XLWorkbook(path.ToString());
         var sheet = output.Worksheet(1);
@@ -933,6 +1198,37 @@ public class TemplateMarkupTests
         Assert.Equal("IT", rows[8].C);
     }
 
+    [Fact]
+    public void RowsWithASyntheticPrefix_DoNotRepeatItsDeclarationOnCells()
+    {
+        using var template = RewriteFirstSheet(PathHelper.GetFile("xlsx/TestTemplateBasicIEmumerableFill.xlsx"), xml =>
+        {
+            var document = XDocument.Parse(xml);
+            var worksheet = document.Root!;
+            worksheet.SetAttributeValue("xmlns", null);
+            worksheet.SetAttributeValue(XNamespace.Xmlns + "q", Main.NamespaceName);
+
+            // FillTemplate drops the root's q binding. Each row then needs a prefix, but only its first cell declares x.
+            foreach (var row in worksheet.Descendants(Main + "row"))
+            {
+                row.SetAttributeValue("xmlns", "");
+                row.Elements(Main + "c").First().SetAttributeValue(XNamespace.Xmlns + "x", Main.NamespaceName);
+            }
+
+            return document.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
+        });
+
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new
+        {
+            employees = new[] { new { name = "Jack", department = "HR" }, new { name = "Lisa", department = "IT" } }
+        });
+
+        var cells = ReadCellTexts(filled);
+        Assert.Equal(["Name", "Jack", "Lisa"], new[] { cells["A1"], cells["A2"], cells["A3"] });
+        SheetMarkupAssert.AssertCompact(SheetMarkupAssert.ReadSheetXml(filled), minimumCells: 6);
+    }
+
     // the template has more than one sheet: check each worksheet part that was written
     private static void AssertElementsAreInSpreadsheetNamespace(string xlsxPath, params string[] localNames)
     {
@@ -965,6 +1261,96 @@ public class TemplateMarkupTests
         Assert.Equal("F4:H4", autoFilter.Attribute("ref")!.Value);
         Assert.NotNull(autoFilter.Attribute(Revision + "uid"));
         Assert.Single(root.Elements(Main + "phoneticPr"));
+    }
+
+    private static string RebindWorksheetPrefix(string xml, Func<XElement, XElement> getLocalScope)
+    {
+        var document = XDocument.Parse(xml);
+        var worksheet = document.Root!;
+
+        // FillTemplate removes one SpreadsheetML alias. Leave z in scope so the writer can select it.
+        worksheet.SetAttributeValue(XNamespace.Xmlns + "q", Main.NamespaceName);
+        worksheet.SetAttributeValue(XNamespace.Xmlns + "z", Main.NamespaceName);
+        var defaultDeclaration = worksheet.Attribute("xmlns")!;
+        defaultDeclaration.Remove();
+        worksheet.Add(defaultDeclaration);
+
+        getLocalScope(worksheet).SetAttributeValue(XNamespace.Xmlns + "z", LocalExtension.NamespaceName);
+        return document.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SheetData_CanRebindAWorksheetPrefix(bool mergeSameCells)
+    {
+        using var template = RewriteFirstSheet(PathHelper.GetFile("xlsx/TestIssue1077.xlsx"), xml =>
+            RebindWorksheetPrefix(xml, worksheet =>
+            {
+                var sheetData = worksheet.Element(Main + "sheetData")!;
+                sheetData.Element(Main + "row")!.SetAttributeValue(LocalExtension + "label", "kept");
+                return sheetData;
+            }));
+
+        using var output = AutoDeletingPath.Create();
+        if (mergeSameCells)
+            _templater.MergeSameCells(output.FilePath, template.FilePath);
+        else
+            _templater.FillTemplate(output.FilePath, template.FilePath, new { name = "Jack" });
+
+        var root = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(output.FilePath)).Root!;
+        Assert.Equal(Main, root.GetNamespaceOfPrefix("z"));
+        var sheetData = Assert.Single(root.Elements(Main + "sheetData"));
+        Assert.Equal(LocalExtension, sheetData.GetNamespaceOfPrefix("z"));
+        Assert.Equal("kept", (string?)sheetData.Element(Main + "row")!.Attribute(LocalExtension + "label"));
+    }
+
+    [Theory]
+    [InlineData("autoFilter")]
+    [InlineData("filterColumn")]
+    [InlineData("phoneticPr")]
+    [InlineData("conditionalFormatting")]
+    public void ElementsAfterTheRows_CanRebindAWorksheetPrefix(string elementName)
+    {
+        using var template = RewriteFirstSheet(PathHelper.GetFile("xlsx/TestTemplateBasicIEmumerableFill.xlsx"), xml =>
+            RebindWorksheetPrefix(xml, worksheet =>
+            {
+                var element = elementName switch
+                {
+                    "phoneticPr" => new XElement(Main + "phoneticPr", new XAttribute("fontId", 0)),
+                    "conditionalFormatting" => new XElement(Main + "conditionalFormatting", new XAttribute("sqref", "A2"),
+                        new XElement(Main + "cfRule", new XAttribute("type", "expression"), new XAttribute("priority", 1),
+                            new XElement(Main + "formula", "1"))),
+                    _ => new XElement(Main + "autoFilter", new XAttribute("ref", "A1:B2"))
+                };
+                worksheet.Element(Main + "pageMargins")!.AddBeforeSelf(element);
+
+                if (elementName != "filterColumn")
+                    return element;
+
+                var filterColumn = new XElement(Main + "filterColumn", new XAttribute("colId", 0));
+                element.Add(filterColumn);
+                return filterColumn;
+            }));
+
+        using var output = AutoDeletingPath.Create();
+        _templater.FillTemplate(output.FilePath, template.FilePath, new
+        {
+            employees = new[] { new { name = "Jack", department = "HR" }, new { name = "Lisa", department = "IT" } }
+        });
+
+        var sheetXml = SheetMarkupAssert.ReadSheetXml(output.FilePath);
+        SheetMarkupAssert.AssertCompact(sheetXml, minimumCells: 6);
+        var root = XDocument.Parse(sheetXml).Root!;
+        Assert.Equal(Main, root.GetNamespaceOfPrefix("z"));
+        var element = Assert.Single(root.Descendants(Main + elementName));
+        Assert.Equal(LocalExtension, element.GetNamespaceOfPrefix("z"));
+
+        if (elementName == "conditionalFormatting")
+        {
+            Assert.Equal("A2:A3", (string?)element.Attribute("sqref"));
+            Assert.Equal("1", Assert.Single(element.Descendants(Main + "formula")).Value);
+        }
     }
 
     [Fact]
