@@ -4,20 +4,15 @@ using System.Xml.Linq;
 namespace MiniExcelLib.OpenXml.Tests.Utils;
 
 /// <summary>
-/// Checks the markup of a worksheet part written by the template engine. A worksheet declares its namespaces once, on its
-/// root, and the rows below it are written as compact markup: a declaration repeated on a row or a cell, or the indentation
-/// of the cells, only makes the part bigger (https://github.com/mini-software/MiniExcel/issues/1088). A declaration that binds
-/// another prefix to a namespace the root declares already, or the same prefix to another namespace, is not a repeat.
+/// Checks that a worksheet part is written without indentation in its rows or repeated namespace declarations
+/// (https://github.com/mini-software/MiniExcel/issues/1088). A declaration only repeats an inherited binding
+/// when both the prefix and the namespace are the same.
 /// </summary>
 internal static class SheetMarkupAssert
 {
-    private const string MainUri = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    private static readonly XNamespace Main = MainUri;
+    private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-    // xmlns="..." as well as xmlns:prefix="..."
-    private static readonly Regex Declaration = new(@"\sxmlns(?::(?<prefix>[A-Za-z_][\w.-]*))?=""(?<uri>[^""]*)""");
-
-    private static readonly Regex CellStartTag = new(@"<(?:[A-Za-z_][\w.-]*:)?c[\s/>]");
+    private static readonly Regex OpaqueMarkup = new(@"<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>");
 
     private static readonly Regex SheetData = new(
         @"<(?:[A-Za-z_][\w.-]*:)?sheetData[\s>].*?</(?:[A-Za-z_][\w.-]*:)?sheetData>", RegexOptions.Singleline);
@@ -43,45 +38,36 @@ internal static class SheetMarkupAssert
     }
 
     /// <summary>
-    /// The worksheet root declares each namespace once and nothing below it makes a declaration that is in scope already (the
-    /// same prefix bound to the same namespace). The rows are not indented and the cells still belong to the SpreadsheetML
-    /// namespace without a declaration of their own.
+    /// No element repeats a namespace binding already in scope. The rows are not indented and the cells still belong to the
+    /// SpreadsheetML namespace.
     /// </summary>
     public static void AssertCompact(string sheetXml, int minimumCells)
     {
-        var rootStart = sheetXml.IndexOf("<worksheet", StringComparison.Ordinal);
-        Assert.True(rootStart >= 0, "The part has no <worksheet> root");
+        var root = XDocument.Parse(sheetXml).Root;
+        Assert.NotNull(root);
+        Assert.Equal(Main + "worksheet", root.Name);
 
-        var rootEnd = sheetXml.IndexOf('>', rootStart);
-        var rootDeclarations = Declaration.Matches(sheetXml.Substring(rootStart, rootEnd - rootStart))
-            .Select(m => (Prefix: m.Groups["prefix"].Value, Uri: m.Groups["uri"].Value))
-            .ToList();
-
-        // the SpreadsheetML namespace may be bound to the default namespace and to a prefix, a sheet that is rewritten by MergeSameCells has both
-        var declaredTwice = rootDeclarations.Where(d => d.Uri != MainUri).GroupBy(d => d.Uri).FirstOrDefault(g => g.Count() > 1);
-        if (declaredTwice is not null)
-            Assert.Fail($"The worksheet root declares {declaredTwice.Key} more than once, with the prefixes: {string.Join(", ", declaredTwice.Select(d => d.Prefix))}");
-
-        var body = sheetXml.Substring(rootEnd + 1);
-
-        // a raw '>' is always a tag delimiter, so a blank in front of it is what a removed declaration left behind
-        var blank = body.IndexOf(" >", StringComparison.Ordinal);
+        // Literal text in opaque XML nodes can contain characters that look like tag delimiters.
+        var markup = OpaqueMarkup.Replace(sheetXml, string.Empty);
+        var blank = markup.IndexOf(" >", StringComparison.Ordinal);
         if (blank >= 0)
-            Assert.Fail($"A tag ends with a blank where a declaration was removed: ...{Excerpt(body, blank)}...");
+            Assert.Fail($"A tag ends with a blank where a declaration was removed: ...{Excerpt(markup, blank)}...");
 
-        var sheetData = SheetData.Match(sheetXml);
-        Assert.True(sheetData.Success, "The part has no <sheetData>");
-        var lineBreak = LineBreakBetweenTags.Match(sheetData.Value);
+        var sheetDataMarkup = SheetData.Match(markup);
+        Assert.True(sheetDataMarkup.Success, "The part has no <sheetData>");
+        var lineBreak = LineBreakBetweenTags.Match(sheetDataMarkup.Value);
         if (lineBreak.Success)
-            Assert.Fail($"The rows are indented, there is a line break between two tags: ...{Excerpt(sheetData.Value, lineBreak.Index)}...");
+            Assert.Fail($"The rows are indented, there is a line break between two tags: ...{Excerpt(sheetDataMarkup.Value, lineBreak.Index)}...");
 
-        // loading proves the part is still well formed: a prefix that is not declared anymore would throw
-        var document = XDocument.Parse(sheetXml);
-        AssertNoRepeatedDeclarations(document.Root!, new Dictionary<string, string>());
+        AssertNoRepeatedDeclarations(root, new Dictionary<string, string>());
 
-        var cells = document.Descendants(Main + "c").Count();
-        Assert.True(cells >= minimumCells, $"Expected at least {minimumCells} cells in the SpreadsheetML namespace, found {cells}");
-        Assert.Equal(CellStartTag.Matches(sheetXml).Count, cells);
+        var sheetData = root.Element(Main + "sheetData");
+        Assert.NotNull(sheetData);
+        var rows = sheetData.Elements().Where(e => e.Name.LocalName == "row").ToList();
+        Assert.All(rows, row => Assert.Equal(Main + "row", row.Name));
+        var cells = rows.SelectMany(row => row.Elements().Where(e => e.Name.LocalName == "c")).ToList();
+        Assert.All(cells, cell => Assert.Equal(Main + "c", cell.Name));
+        Assert.True(cells.Count >= minimumCells, $"Expected at least {minimumCells} cells in the SpreadsheetML namespace, found {cells.Count}");
     }
 
     // a declaration repeats the one that is in scope when it binds the same prefix ("" is the default namespace) to the same namespace

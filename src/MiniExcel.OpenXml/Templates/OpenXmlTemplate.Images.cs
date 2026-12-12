@@ -131,7 +131,7 @@ internal partial class OpenXmlTemplate
     /// against its final cell reference. Coordinates are taken from the cell reference itself, which
     /// the surrounding code has already rewritten to the final (post collection expansion) row.
     /// </summary>
-    private string CaptureAndClearImageMarkers(string rowXml, int sheetIndex)
+    private string CaptureAndClearImageMarkers(string rowXml, int sheetIndex, ScopedXmlSerializer serializer)
     {
         if ((_pendingImages.Count == 0 && _capturedImages.Count == 0) || !rowXml.Contains(ImageMarkerPrefix))
             return rowXml;
@@ -188,7 +188,7 @@ internal partial class OpenXmlTemplate
             textElement.SetValue(newCellValue.Trim());
         }
 
-        return SerializeRows(rows);
+        return serializer.SerializeContent(rows);
     }
 
     /// <summary>
