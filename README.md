@@ -1,28 +1,71 @@
-<h1 align="center">MiniExcel</h1>
-<p align="center">
-    <a href="https://trendshift.io/repositories/3859?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-3859"><img src="https://trendshift.io/api/badge/repositories/3859" alt="Trendshift"></a>
-</p>
+<h1 align="center">Luovell</h1>
 
 <p align="center">
-    <a href="https://www.nuget.org/packages/MiniExcel"><img src="https://img.shields.io/nuget/v/MiniExcel.svg" alt="NuGet"></a>&nbsp;
-    <a href="https://www.nuget.org/packages/MiniExcel"><img src="https://img.shields.io/nuget/dt/MiniExcel.svg" alt="Downloads"></a>&nbsp;
-    <a href="https://www.nuget.org/packages/MiniExcel"><img src="https://img.shields.io/badge/.NET-%3E%3D%204.6.2-red.svg" alt=".NET Version"></a>&nbsp;
-    <a href="https://github.com/mini-software/MiniExcel"><img src="https://img.shields.io/github/stars/mini-software/MiniExcel?logo=github" alt="Github Stars"></a>&nbsp;
-    <a href="https://gitee.com/dotnetchina/MiniExcel"><img src="https://gitee.com/dotnetchina/MiniExcel/badge/star.svg" alt="Gitee Stars"></a>&nbsp;
-    <a href="https://deepwiki.com/mini-software/MiniExcel"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
+    <a href="https://trendshift.io/repositories/3859?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-3859"><img src="https://trendshift.io/api/badge/repositories/3859" alt="Trendshift"></a>
 </p>
 
 ---
 
 <div align="center">
-    If MiniExcel was useful to you, please consider <a href="https://github.com/mini-software/MiniExcel">starring</a> the project.
+    If Luovell was useful to you, please consider <a href="https://github.com/mini-software/luovell">starring</a> the project.
 </div>
 
----
 
-MiniExcel is a simple and efficient Excel processing tool for .NET, specifically designed to minimize memory usage.
+<p align="center">English | <a href="README.zh-CN.md">简体中文</a></p>
 
-At present, most popular frameworks need to load all the data from an Excel document into memory to facilitate operations, but this may cause memory consumption problems. MiniExcel's approach is different: the data is processed row by row in a streaming manner, reducing the original consumption from potentially hundreds of megabytes to just a few megabytes, effectively preventing out-of-memory(OOM) issues.
+Luovell is a .NET library for reading and writing spreadsheets, filling Word templates, and generating PDFs or converting supported Office documents to PDF.
+
+## What you can do
+
+| Module | Capabilities | Get started |
+| --- | --- | --- |
+| **Excel** | Read and write XLSX and CSV files. Stream rows, map rows to .NET objects, and fill Excel templates. | [Guide and examples](#excel-module) |
+| **Word** | Fill DOCX templates with application data to generate Word documents. | [Quick start](#word-module) · [Full Word module guide](https://github.com/mini-software/MiniWord/blob/main/README.md) |
+| **PDF** | Generate PDFs or convert supported Excel, Word, and PowerPoint documents to PDF in your application process. | [Quick start](#pdf-module) · [Full PDF module guide](https://github.com/mini-software/MiniPdf/blob/main/README.md) |
+
+Install the package for the module you need. A single NuGet package for all three modules is not yet available.
+
+## Word module
+
+Put placeholders such as `{{title}}` in a DOCX template, then pass values with matching keys. The template controls the formatting of the generated document.
+
+```shell
+dotnet add package MiniWord
+```
+
+```csharp
+using System.Collections.Generic;
+using MiniSoftware;
+
+var values = new Dictionary<string, object> { ["title"] = "Monthly report" };
+MiniWord.SaveAsByTemplate("report.docx", "template.docx", values);
+```
+
+The [full Word module guide](https://github.com/mini-software/MiniWord/blob/main/README.md) covers template tags for images, hyperlinks, and repeating data, as well as file and stream inputs and outputs.
+
+## PDF module
+
+Convert XLSX, DOCX, and PPTX files to PDF directly from .NET without installing Microsoft Office.
+
+```shell
+dotnet add package MiniPdf
+```
+
+```csharp
+using MiniSoftware;
+
+MiniPdf.ConvertToPdf("workbook.xlsx", "workbook.pdf");
+MiniPdf.ConvertToPdf("report.docx", "report.pdf");
+MiniPdf.ConvertToPdf("slides.pptx", "slides.pdf");
+```
+
+See the [PDF module .NET guide](https://github.com/mini-software/MiniPdf/blob/main/documents/README.nuget.md) for stream conversion, worksheet selection, and page layout options. The [full PDF module guide](https://github.com/mini-software/MiniPdf/blob/main/README.md) also covers the command-line tool.
+
+## Excel module
+
+The Excel module is a simple and efficient Excel processing tool for .NET, specifically designed to minimize memory usage.
+
+At present, most popular frameworks need to load all the data from an Excel document into memory to facilitate operations, but this may cause memory consumption problems. The Excel module processes data row by row, reducing memory use from potentially hundreds of megabytes to just a few megabytes and lowering the risk of out-of-memory (OOM) errors.
 
 ```mermaid
 flowchart LR
@@ -30,7 +73,7 @@ flowchart LR
 
     B1(["Other Excel<br>Frameworks"]) --> B2{{"Memory"}} --> B3{{"Memory"}} --> B4{{"Workbooks &<br>Worksheets"}} --> B5(["All rows at<br>the same time"])
 
-    C1(["MiniExcel"]) --> C2{{"Stream"}} --> C3{{"Stream"}} --> C4{{"POCO or dynamic"}} --> C5(["Deferred execution<br>row by row"])
+    C1(["Excel module"]) --> C2{{"Stream"}} --> C3{{"Stream"}} --> C4{{"POCO or dynamic"}} --> C5(["Deferred execution<br>row by row"])
 
     classDef analysis fill:#D0E8FF,stroke:#1E88E5,color:#0D47A1,font-weight:bold;
     classDef others fill:#FCE4EC,stroke:#EC407A,color:#880E4F,font-weight:bold;
@@ -105,7 +148,7 @@ foreach (var row in query)
 }
 ```
 
-MiniExcel also fully supports `IAsyncEnumerable`, allowing you to perform all sorts of asynchronous operations:
+The Excel module also supports `IAsyncEnumerable` for asynchronous enumeration:
 ```csharp
 var query = importer.QueryAsync(inputPath);
 await foreach (var row in query)
@@ -217,7 +260,7 @@ using var stream = File.OpenRead(path);
 var rows = importer.Query<UserAccount>(stream);
 ```
 
-Only public properties get mapped by default, but public fields can also be mapped if decorated with `MiniExcelColumnAttribute` or any of the other MiniExcel attributes:   
+Only public properties get mapped by default, but public fields can also be mapped if decorated with `MiniExcelColumnAttribute` or another attribute from the Excel module:
 ```csharp
 public class UserAccount
 {
@@ -362,7 +405,7 @@ foreach(IDictionary<string,object> row in excelImporter.Query(path))
 
 #### 9. Query Excel worksheet as a DataTable
 
-This is not recommended, as `DataTable` will forcibly load all data into memory, effectively losing the advantages MiniExcel offers.
+This is not recommended for large datasets: `DataTable` loads all data into memory, negating the Excel module's streaming benefits.
 
 ```csharp
 var excelImporter = MiniExcelV2.Importers.GetOpenXmlImporter();
@@ -402,7 +445,7 @@ Filling of cells with variable width and height is also supported
 
 #### 12. Big files and disk-based cache
 
-If the SharedStrings file size exceeds 5 MB, MiniExcel will default to use a local disk cache.
+If the SharedStrings file size exceeds 5 MB, the Excel module uses a local disk cache by default.
 E.g: on the file [10x100000.xlsx](https://github.com/MiniExcel/MiniExcel/files/8403819/NotDuplicateSharedStrings_10x100000.xlsx) (one million rows of data), when disabling the disk cache the maximum memory usage is 195 MB, but with disk cache enabled only 65 MB of memory are used. 
 > Note: this optimization is not without cost. In the above example it increased reading times from 7 seconds to 27 seconds roughly.
 
@@ -479,7 +522,7 @@ The limit does not apply when `IgnoreEmptyRows` is enabled, since empty rows are
 
 ### Create/Export Excel  <a name="docs-export" />
 
-There are various ways to export data to an Excel document using MiniExcel.
+The Excel module can export data to an Excel document in several ways.
 
 #### 1. From anonymous or strongly typed collections
 
@@ -534,7 +577,7 @@ Result:
 
 
 #### 3. IDataReader
-MiniExcel supports exporting data directly from a `IDataReader` without the need to load the data into memory first.
+The Excel module can export data directly from an `IDataReader` without loading it all into memory first.
 
 E.g. using the data reader returned by Dapper's `ExecuteReader` extension method:
 
@@ -629,7 +672,7 @@ exporter.Export(path, sheets);
 
 #### 7. Inserting sheets
 
-MiniExcel supports the functionality of inserting a new sheet into an existing Excel workbook:
+The Excel module can insert a new sheet into an existing workbook:
 
 ```csharp
 var config = new OpenXmlConfiguration { FastMode = true };    
@@ -759,7 +802,7 @@ Both properties work with `null` and `DBNull` values.
 
 #### 13. Freeze Panes
 
-MiniExcel allows you to freeze both rows and columns in place:
+The Excel module can freeze both rows and columns in place:
 
 ```csharp
 var exporter = MiniExcelV2.Exporters.GetOpenXmlExporter();
@@ -1213,9 +1256,9 @@ Result:
 #### 13. Images
 
 When a template placeholder resolves to a `byte[]` whose bytes are a recognised image,
-MiniExcel inserts it as a picture anchored to that cell instead of writing the value as text. The
+the Excel module inserts it as a picture anchored to that cell instead of writing the value as text. The
 formats detected from the bytes are PNG, JPEG, GIF, BMP and TIFF. This mirrors the behaviour of
-`SaveAs`, so the datasource does not need any MiniExcel-specific type:
+`SaveAs`, so the data source does not need any types specific to the Excel module:
 
 ```csharp
 public class Company
@@ -1507,7 +1550,7 @@ exporter.Export(path, sheets, configuration: configuration);
 
 ### Fluent Cell Mapping <a name="docs-mapping" />
 
-Since v2.0.0, MiniExcel supports an experimental fluent API for precise cell-by-cell mapping, giving you complete control over Excel layout without relying on conventions or attributes. You can try it out by downloading the `MiniExcel.OpenXml.FluentMapping` package and following these instructions.
+Since v2.0.0, the Excel module supports an experimental fluent API for precise cell-by-cell mapping, giving you complete control over Excel layout without relying on conventions or attributes. You can try it out by downloading the `MiniExcel.OpenXml.FluentMapping` package and following these instructions.
 
 >⚠️ **Important:** Compile mappings only once during application startup!
 
@@ -1814,11 +1857,11 @@ using (var csvStream = new MemoryStream())
 
 #### 3. Convert Excel to PDF
 
-If you need to convert Excel files to PDF, you can use [MiniPdf](https://github.com/mini-software/MiniPdf).
+To convert Excel files to PDF, use the [PDF module](#pdf-module).
 
 #### 4. Custom CultureInfo
 
-You can customise CultureInfo used by MiniExcel through the `Culture` configuration parameter. The default is `CultureInfo.InvariantCulture`:
+You can customise the Excel module's culture through the `Culture` configuration parameter. The default is `CultureInfo.InvariantCulture`:
 
 ```csharp
 var config = new CsvConfiguration
@@ -1912,7 +1955,7 @@ class Dto
 
 #### Q. How do I fill data horizontally (left-to-right) with templates?
 
-A. MiniExcel template collections currently expand vertically (top-to-bottom). Horizontal (left-to-right) fill isn't supported yet (see https://github.com/mini-software/MiniExcel/issues/619).
+A. The Excel module expands template collections vertically (top to bottom). Horizontal fill (left to right) isn't supported yet (see https://github.com/mini-software/MiniExcel/issues/619).
 
 If you just need the final layout, transpose your data into a matrix and export it with `printHeader: false`:
 
@@ -1984,7 +2027,7 @@ Console.WriteLine($"Total rows: {dimensions[0].Rows.Count}");
 
 #### Q. Is it possible to use integer indexes for the columns?
 
-A. The default indexes of a MiniExcel Query are the strings "A", "B", "C"... 
+A. The Excel module's query results use column keys such as `"A"`, `"B"`, and `"C"` by default.
 If you want to switch to a numeric index you can copy the following method for converting them:
 
 ```csharp
@@ -2015,7 +2058,7 @@ IEnumerable<Dictionary<int, object>> ConvertToIntIndexRows(IEnumerable<object> r
 
 #### Q. Why is no header generated when trying to export an empty enumerable?
 
-A. MiniExcel uses reflection to dynamically get the type from the values. If there's no data to begin with, the header is also skipped. You can check [issue 133](https://github.com/mini-software/MiniExcel/issues/133) for details.
+A. The Excel module uses reflection to determine column types from the values. If there's no data, it skips the header. See [issue 133](https://github.com/mini-software/MiniExcel/issues/133) for details.
 
 #### Q. How to stop iterating after a blank row is hit?
 

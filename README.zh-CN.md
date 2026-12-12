@@ -1,16 +1,65 @@
-<div align="center">
-<p><a href="https://www.nuget.org/packages/MiniExcel"><img src="https://img.shields.io/nuget/v/MiniExcel.svg" alt="NuGet"></a>  <a href="https://www.nuget.org/packages/MiniExcel"><img src="https://img.shields.io/nuget/dt/MiniExcel.svg" alt=""></a>
-<a href="https://gitee.com/dotnetchina/MiniExcel"><img src="https://gitee.com/dotnetchina/MiniExcel/badge/star.svg" alt="star"></a> <a href="https://github.com/mini-software/MiniExcel" rel="nofollow"><img src="https://img.shields.io/github/stars/mini-software/MiniExcel?logo=github" alt="GitHub stars"></a>
-<a href="https://www.nuget.org/packages/MiniExcel"><img src="https://img.shields.io/badge/.NET-%3E%3D%204.5-red.svg" alt="version"></a>
-<a href="https://deepwiki.com/mini-software/MiniExcel"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
-<a href="https://doi.org/10.5281/zenodo.22054705"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.22054705.svg" alt="DOI"></a>
+<h1 align="center">Luovell</h1>
+
+<p align="center"><a href="README.md">English</a> | 简体中文</p>
+
+Luovell 是一个 .NET 文档处理库，可用于读写电子表格、填充 Word 模板、生成 PDF，以及将受支持的 Office 文档转换为 PDF。
+
+## 可以做什么
+
+| 模块 | 功能 | 使用指南 |
+| --- | --- | --- |
+| **Excel** | 读写 XLSX 和 CSV 文件，支持流式逐行处理、映射到 .NET 对象，以及填充 Excel 模板。 | [指南和示例](#excel-模块) |
+| **Word** | 用应用数据填充 DOCX 模板，生成 Word 文档。 | [快速开始](#word-模块) · [Word 模块完整指南](https://github.com/mini-software/MiniWord/blob/main/README.zh-CN.md) |
+| **PDF** | 生成 PDF，或在应用进程内将受支持的 Excel、Word 和 PowerPoint 文档转换为 PDF。 | [快速开始](#pdf-模块) · [PDF 模块完整指南](https://github.com/mini-software/MiniPdf/blob/main/documents/README.zh-CN.md) |
+
+请按需安装各模块对应的软件包。目前尚未发布包含三个模块的统一 NuGet 包。
+
+## Word 模块
+
+在 DOCX 模板中写入 `{{title}}` 之类的占位符，再传入键名相同的数据。生成文档的格式由模板控制。
+
+```shell
+dotnet add package MiniWord
+```
+
+```csharp
+using System.Collections.Generic;
+using MiniSoftware;
+
+var values = new Dictionary<string, object> { ["title"] = "Monthly report" };
+MiniWord.SaveAsByTemplate("report.docx", "template.docx", values);
+```
+
+[Word 模块完整指南](https://github.com/mini-software/MiniWord/blob/main/README.zh-CN.md)还介绍了图片、超链接和循环数据的模板写法，以及文件和流的输入输出方式。
+
+## PDF 模块
+
+在 .NET 应用中直接将 XLSX、DOCX 和 PPTX 文件转换为 PDF，无需安装 Microsoft Office。
+
+```shell
+dotnet add package MiniPdf
+```
+
+```csharp
+using MiniSoftware;
+
+MiniPdf.ConvertToPdf("workbook.xlsx", "workbook.pdf");
+MiniPdf.ConvertToPdf("report.docx", "report.pdf");
+MiniPdf.ConvertToPdf("slides.pptx", "slides.pdf");
+```
+
+有关流式输入输出、选择 Excel 工作表和页面布局设置，请参阅 [PDF 模块 .NET 指南（英文）](https://github.com/mini-software/MiniPdf/blob/main/documents/README.nuget.md)。[PDF 模块完整指南](https://github.com/mini-software/MiniPdf/blob/main/documents/README.zh-CN.md)还介绍了命令行工具。
+
+## Excel 模块
+
+<p align="center">
+    <a href="https://doi.org/10.5281/zenodo.22054705"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.22054705.svg" alt="DOI"></a>
 </p>
-</div>
 
 ---
 
 <div align="center">
-<p> 您的 <a href="https://github.com/mini-software/miniexcel">Star</a> 和 <a href="https://edu.51cto.com/course/32914.html">购买视频</a> 能帮助 MiniExcel 成长 </p>
+<p> 您的 <a href="https://github.com/mini-software/miniexcel">Star</a> 和 <a href="https://edu.51cto.com/course/32914.html">购买视频</a> 能帮助 Excel 模块成长 </p>
 </div>
 
 ---
@@ -29,13 +78,13 @@
 
 ### 简介
 
-MiniExcel简单、高效避免OOM的.NET处理Excel查、写、填充数据工具。
+Excel 模块可在 .NET 中读取、写入和填充 Excel 文档，并降低内存占用。
 
 ### MiniExcel Rust
 
-MiniExcel 现已支持 Rust，提供更底层的控制和高效的 XLSX 处理。详见 [MiniExcel-Rust](https://github.com/mini-software/MiniExcel-Rust/blob/main/README.zh-CN.md)。
+如果需要在 Rust 中处理 XLSX，请参阅独立项目 [MiniExcel-Rust](https://github.com/mini-software/MiniExcel-Rust/blob/main/README.zh-CN.md)。
 
-目前主流框架大多需要将数据全载入到内存方便操作，但这会导致内存消耗问题，MiniExcel 尝试以 Stream 角度写底层算法逻辑，能让原本1000多MB占用降低到几MB，避免内存不够情况。
+有些框架需要将数据全部加载到内存。Excel 模块改用流式逐行处理，可降低大型文件的内存占用和内存不足的风险。
 
 ![image](https://user-images.githubusercontent.com/12729184/113120478-33d59980-9244-11eb-8675-a49651c8af67.png)
 
@@ -62,7 +111,7 @@ MiniExcel 现已支持 Rust，提供更底层的控制和高效的 XLSX 处理�
 
 ### 命令行工具
 
-通过 .NET Tool 安装 MiniExcel CLI：
+通过 .NET Tool 安装 Excel 模块的命令行工具：
 
 ```shell
 dotnet tool install --global MiniExcel.Cli
@@ -300,7 +349,7 @@ var rows = MiniExcel.QueryRange(path, startCell: "A2", endCell: "C3").Cast<IDict
 
 #### 9. Query 读 Excel 返回 DataTable
 
-提醒 : 不建议使用，因为DataTable会将数据`全载入内存`，失去MiniExcel低内存消耗功能。
+不建议对大型数据集使用此方式：`DataTable` 会将所有数据加载到内存，无法发挥 Excel 模块流式读取的优势。
 
 ```C#
 var table = MiniExcel.QueryAsDataTable(path, useHeaderRow: true);
@@ -342,7 +391,7 @@ MiniExcel.Query(path,useHeaderRow:true,startCell:"B3")
 
 #### 12. 读取大文件硬盘缓存 (Disk-Base Cache - SharedString)
 
-概念 : MiniExcel 当判断文件 SharedString 大小超过 5MB，预设会使用本地缓存，如 [10x100000.xlsx](https://github.com/MiniExcel/MiniExcel/files/8403819/NotDuplicateSharedStrings_10x100000.xlsx)(一百万笔数据)，读取不开启本地缓存需要最高内存使用约195MB，开启后降为65MB。但要特别注意，此优化是以`时间换取内存减少`，所以读取效率会变慢，此例子读取时间从 7.4 秒提高到 27.2 秒，假如不需要能用以下代码关闭硬盘缓存
+当共享字符串文件超过 5 MB 时，Excel 模块默认使用本地磁盘缓存。以包含一百万笔数据的 [10x100000.xlsx](https://github.com/MiniExcel/MiniExcel/files/8403819/NotDuplicateSharedStrings_10x100000.xlsx) 为例，开启缓存后，峰值内存从约 195 MB 降至 65 MB，读取时间从 7.4 秒增至 27.2 秒。如不需要缓存，可使用下方代码关闭。
 
 ```csharp
 var config = new OpenXmlConfiguration { EnableSharedStringCache = false };
@@ -367,7 +416,7 @@ MiniExcel.Query(path, configuration: config);
 ### 写/导出 Excel  <a name="getstart2"></a>
 
 1. 必须是非abstract 类别有公开无参数构造函数
-2. MiniExcel SaveAs 支援 `IEnumerable参数延迟查询`，除非必要请不要使用 ToList 等方法读取全部数据到内存
+2. Excel 模块的 `SaveAs` 支持延迟枚举 `IEnumerable`。除非必要，请勿使用 `ToList` 等方法将所有数据加载到内存。
 
 图片 : 是否呼叫 ToList 的内存差别
 
@@ -807,7 +856,7 @@ MiniExcel.SaveAsByTemplate(path, templatePath, value);
 
 #### 4. 大数据填充效率比较
 
-> NOTE: 在 MiniExcel 使用 IEnumerable 延迟 ( 不ToList ) 可以节省内存使用
+> 提示：Excel 模块可以延迟枚举 `IEnumerable`，无需先调用 `ToList`，以减少内存占用。
 
 ![image](https://user-images.githubusercontent.com/12729184/114577091-5046ec80-9cae-11eb-924b-087c7becf8da.png)
 
@@ -1173,7 +1222,7 @@ v1.37.0 开始支持在现有Excel工作簿中插入新工作表
 
 ### Excel 类别自动判断 <a name="getstart5"></a>
 
-- MiniExcel 预设会根据`文件扩展名`判断是 xlsx 还是 csv，但会有失准时候，请自行指定。
+- Excel 模块默认根据文件扩展名判断是 XLSX 还是 CSV；如果判断不准，请明确指定格式。
 - Stream 类别无法判断来源于哪种 excel 请自行指定
 
 ```csharp
@@ -1357,7 +1406,7 @@ using (var csvStream = new MemoryStream())
 
 #### 3. Excel 转 PDF
 
-如果需要将 Excel 文件转换为 PDF，可以使用 [MiniPdf](https://github.com/mini-software/MiniPdf)。
+要将 Excel 文件转换为 PDF，请使用 [PDF 模块](#pdf-模块)。
 
 #### 4. 自定义 CultureInfo
 
@@ -1723,7 +1772,7 @@ foreach (var sheet in sheets)
 
 #### Q. 模板能否横向（从左到右）填充集合数据？
 
-A. MiniExcel 模板的集合渲染目前只支持纵向（从上到下）扩展，不支持横向（从左到右）扩展（见 https://github.com/mini-software/MiniExcel/issues/619）。
+A. Excel 模块的模板集合目前只支持纵向（从上到下）扩展，不支持横向（从左到右）扩展（见 https://github.com/mini-software/MiniExcel/issues/619）。
 
 如果只需要最终布局，可以先把数据转置成一个矩阵，再用 `printHeader: false` 导出：
 
@@ -1799,7 +1848,7 @@ private IEnumerable<Dictionary<int, object>> ConvertToIntIndexRows(IEnumerable<o
 
 #### Q. 导出时数组为空时生成没有标题空 Excel
 
-因为 MiniExcel 使用类似 JSON.NET 动态从值获取类别机制简化 API 操作，没有数据就无法获取类别。可以查看[ issue #133](https://github.com/mini-software/MiniExcel/issues/133) 了解。
+Excel 模块根据数据值推断列类型。如果没有数据，就无法推断列类型，因此不会生成表头。详见[问题 #133](https://github.com/mini-software/MiniExcel/issues/133)。
 
 ![image](https://user-images.githubusercontent.com/12729184/122639771-546c0c00-d12e-11eb-800c-498db27889ca.png)
 
@@ -1807,7 +1856,7 @@ private IEnumerable<Dictionary<int, object>> ConvertToIntIndexRows(IEnumerable<o
 
 #### Q. 如何人为空白行中止遍历?
 
-常发生人为不小心在最后几行留下空白行情况，MiniExcel可以搭配 `LINQ TakeWhile`实现空白行中断遍历。
+如果工作表末尾有空白行，可以对 Excel 模块的查询结果使用 LINQ 的 `TakeWhile`，在遇到空白行时停止遍历。
 
 ![image](https://user-images.githubusercontent.com/12729184/130209137-162621c2-f337-4479-9996-beeac65bc4d4.png)
 
