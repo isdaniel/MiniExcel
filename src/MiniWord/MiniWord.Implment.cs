@@ -63,11 +63,11 @@ namespace MiniSoftware
             // avoid {{tag}} like <t>aa{</t><t>{</t>  test in...
             AvoidSplitTagText(xmlElement);
 
-            // @foreach循环体
+            // Render @foreach blocks.
             ReplaceForeachStatements(xmlElement, docx, tags);
 
             //Tables
-            // 忽略table中没有占位符“{{}}”的表格
+            // Skip tables without {{}} placeholders.
             var tables = xmlElement.Descendants<Table>().Where(t => t.InnerText.Contains("{{")).ToArray();
             {
                 foreach (var table in tables)
@@ -82,7 +82,7 @@ namespace MiniSoftware
         }
 
         /// <summary>
-        /// 渲染Table
+        /// Renders table rows.
         /// </summary>
         /// <param name="table"></param>
         /// <param name="docx"></param>
@@ -97,7 +97,7 @@ namespace MiniSoftware
                 var innerText = tr.InnerText.Replace("{{foreach", "").Replace("endforeach}}", "")
                     .Replace("{{if(", "").Replace(")if", "").Replace("endif}}", "");
 
-                // 匹配list数据，格式“Items.PropName”
+                // Match list data using an Items.PropName path.
                 var matchs = (Regex.Matches(innerText, "(?<={{).*?\\..*?(?=}})")
                     .Cast<Match>().GroupBy(x => x.Value).Select(varGroup => varGroup.First().Value)).ToArray();
                 if (matchs.Length > 0)
@@ -139,7 +139,6 @@ namespace MiniSoftware
                                     dic[dicKey] = e.Value;
                                 }
                             }
-                            // 支持Obj.A.B.C...
                             else
                             {
                                 var props = item.GetType().GetProperties();
@@ -195,10 +194,10 @@ namespace MiniSoftware
 
 
         /// <summary>
-        /// 获取Obj对象指定的值
+        /// Gets a property value from an object.
         /// </summary>
-        /// <param name="objSource">数据源</param>
-        /// <param name="propNames">属性名，如“A.B”</param>
+        /// <param name="objSource">The data source.</param>
+        /// <param name="propNames">A property path, such as A.B.</param>
         /// <returns></returns>
         /// <exception cref="Exception"></exception>
         private static object GetObjVal(object objSource, string propNames)
@@ -207,10 +206,10 @@ namespace MiniSoftware
         }
 
         /// <summary>
-        /// 获取Obj对象指定的值
+        /// Gets a property value from an object.
         /// </summary>
-        /// <param name="objSource">数据源</param>
-        /// <param name="propNames">属性名，如“A.B”即[0]A,[1]B</param>
+        /// <param name="objSource">The data source.</param>
+        /// <param name="propNames">The property path segments, such as A and B for A.B.</param>
         /// <returns></returns>
         /// <exception cref="Exception"></exception>
         private static object GetObjVal(object objSource, string[] propNames)
@@ -239,7 +238,6 @@ namespace MiniSoftware
                 return null;
 
             var prop1Val = prop1.GetValue(objSource);
-            // 如果propNames只有一级，则直接返回对应的值
             if (propNames.Length == 1)
                 return prop1Val;
             return GetObjVal(prop1Val, nextPropNames);
@@ -474,7 +472,7 @@ namespace MiniSoftware
         }
 
         /// <summary>
-        /// 替换单个paragraph属性值
+        /// Replaces property placeholders in a paragraph.
         /// </summary>
         /// <param name="p"></param>
         /// <param name="docx"></param>
@@ -492,9 +490,8 @@ namespace MiniSoftware
                 {
                     foreach (var tag in tags)
                     {
-                        // 完全匹配
                         var isFullMatch = t.Text.Contains($"{{{{{tag.Key}}}}}");
-                        // 层级匹配，如{{A.B.C.D}}
+                        // Match nested paths such as {{A.B.C.D}}.
                         var partMatch = new Regex($".*{{{{({tag.Key}(\\.\\w+)+)}}}}.*").Match(t.Text);
 
                         if (!isFullMatch && tag.Value is List<MiniWordForeach> forTags)
@@ -535,7 +532,7 @@ namespace MiniSoftware
 
                                 t.Remove();
                             }
-                            // todo 未验证嵌套对象的渲染
+                            // TODO: Verify rendering for nested objects.
                             else if (value is List<MiniWordForeach> vs)
                             {
                                 var currentT = t;
@@ -594,7 +591,6 @@ namespace MiniSoftware
                             }
                             else if (value is IEnumerable<MiniWordPicture> pictures)
                             {
-                                // 新增一个标签插入图片集合
                                 foreach (var pic in pictures)
                                 {
                                     byte[] l_Data = null;
@@ -614,7 +610,7 @@ namespace MiniSoftware
                                         {
                                             AddPicture(run, mainPart.GetIdOfPart(imagePart), pic);
                                         }
-                                        // 每个图片不换行
+                                        // Keep images on the same line.
                                         run.Append(new Text(" "));
                                     }
                                 }
@@ -704,13 +700,12 @@ namespace MiniSoftware
         }
 
         /// <summary>
-        /// @foreach元素复制及填充
+        /// Clones and fills the elements in an @foreach block.
         /// </summary>
         /// <param name="xmlElement"></param>
         private static void ReplaceForeachStatements(OpenXmlElement xmlElement, WordprocessingDocument docx,
             Dictionary<string, object> data)
         {
-            // 1. 先获取Foreach的元素
             var beginKey = "@foreach";
             var endKey = "@endforeach";
 
@@ -721,18 +716,15 @@ namespace MiniSoftware
                     xmlElement.Descendants<Paragraph>().FirstOrDefault(p => p.InnerText.Contains(beginKey));
                 var endParagraph =
                     xmlElement.Descendants<Paragraph>().FirstOrDefault(p => p.InnerText.Contains(endKey));
-                // 获取需循环的数据key
                 var match = new Regex(@".*{{(\w+(\.\w+)*)}}.*").Match(beginParagraph.InnerText);
-                if (!match.Success) throw new Exception($"@Foreach循环未找到对应数据");
+                if (!match.Success) throw new Exception("No matching data was found for the @foreach loop.");
                 var foreachDataKey = match.Groups[1].Value;
 
-                // 删除关键字文本行
                 beginParagraph?.Remove();
                 endParagraph?.Remove();
-                // 循环体最后一个元素，用于新元素插入定位
+                // Use the last element of the loop body as the insertion point.
                 var lastEleInLoop = betweenEles.LastOrDefault();
                 var copyLoopEles = betweenEles.Select(e => e.CloneNode(true)).ToList();
-                // 需要循环的数据
                 var foreachList = GetObjVal(data, foreachDataKey);
 
                 if (foreachList is IList list && list.Count > 0)
@@ -742,8 +734,6 @@ namespace MiniSoftware
                     {
                         var item = list[i];
                         var foreachDataDict = item.ToDictionary();
-                        // 2. 渲染替换属性值{{}}，插入循环元素，再替换……
-                        // 2.1 替换属性值
                         if (i == 0)
                             loopEles = new List<OpenXmlElement>(betweenEles);
                         foreach (var ele in loopEles)
@@ -756,10 +746,8 @@ namespace MiniSoftware
                             }
                         }
 
-                        // @if代码块替换
                         ReplaceIfStatements(xmlElement, loopEles, foreachDataDict);
 
-                        // 2.2 新增一个循环体元素
                         if (list.Count - 1 > i)
                         {
                             loopEles.Clear();
@@ -775,7 +763,6 @@ namespace MiniSoftware
                 }
                 else
                 {
-                    // 如果没有数据，删除循环元素
                     foreach (var ele in betweenEles)
                     {
                         ele.Remove();
@@ -787,12 +774,12 @@ namespace MiniSoftware
         }
 
         /// <summary>
-        /// 获取关键词之间的元素
+        /// Gets the elements between the keyword markers.
         /// </summary>
         /// <param name="sourceElement"></param>
         /// <param name="beginKey"></param>
         /// <param name="endKey"></param>
-        /// <param name="isCopyEle">是否克隆元素对象。true：返回克隆元素；false：返回原始元素</param>
+        /// <param name="isCopyEle">Whether to return clones instead of the original elements.</param>
         /// <returns></returns>
         private static List<OpenXmlElement> GetBetweenElements(OpenXmlElement sourceElement, string beginKey,
             string endKey, bool isCopyEle = true)
@@ -808,7 +795,6 @@ namespace MiniSoftware
                 result.Add(isCopyEle ? element.CloneNode(true) : element);
                 if (element is Paragraph p && p.InnerText.Contains(endKey))
                 {
-                    // 移除endKey的paragraph
                     result.RemoveAt(result.Count - 1);
                     return result;
                 }
@@ -818,10 +804,10 @@ namespace MiniSoftware
         }
 
         /// <summary>
-        /// @if处理逻辑
+        /// Processes @if blocks.
         /// </summary>
-        /// <param name="rootXmlElement">根元素</param>
-        /// <param name="elementList">包含@if-@end的元素集合</param>
+        /// <param name="rootXmlElement">The root element.</param>
+        /// <param name="elementList">The elements containing the @if and @end markers.</param>
         /// <param name="tags"></param>
         private static void ReplaceIfStatements(OpenXmlElement rootXmlElement, List<OpenXmlElement> elementList,
             Dictionary<string, object> tags)
@@ -853,10 +839,9 @@ namespace MiniSoftware
                     }
                 }
 
-                // 从paragraphs中移除，防止死循环
+                // Remove processed paragraphs from the list to avoid an infinite loop.
                 paragraphs.Remove(ifP);
                 paragraphs.Remove(endIfP);
-                // 从doc元素移除
                 if (ifP.Parent != null)
                     ifP.Remove();
                 if (endIfP.Parent != null)
@@ -865,9 +850,9 @@ namespace MiniSoftware
         }
 
         /// <summary>
-        /// @if处理逻辑
+        /// Processes @if blocks.
         /// </summary>
-        /// <param name="xmlElement">@if-endif的父元素</param>
+        /// <param name="xmlElement">The parent element of the @if block.</param>
         /// <param name="tags"></param>
         private static void ReplaceIfStatements(OpenXmlElement xmlElement, Dictionary<string, object> tags)
         {

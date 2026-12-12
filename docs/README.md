@@ -16,7 +16,7 @@
 ---
 
 <div align="center">
- Your <a href="https://github.com/mini-software/MiniExcel">Star</a> and <a href="https://miniexcel.github.io">Donate</a> can make MiniExcel better 
+ Your <a href="https://github.com/mini-software/MiniExcel">stars</a> can help MiniExcel improve.
 </div>
 
 ---

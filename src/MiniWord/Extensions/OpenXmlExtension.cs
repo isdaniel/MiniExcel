@@ -12,10 +12,10 @@
     internal static class OpenXmlExtension
     {
         /// <summary>
-        /// 高级搜索：得到段落里面的连续字符串
+        /// Gets contiguous text segments from a paragraph.
         /// </summary>
-        /// <param name="paragraph">段落</param>
-        /// <returns>Item1：连续文本；Item2：块；Item3：块文本</returns>
+        /// <param name="paragraph">The paragraph to inspect.</param>
+        /// <returns>Each segment contains the combined text, its runs, and their text elements.</returns>
         internal static List<Tuple<string, List<Run>, List<Text>>> GetContinuousString(this Paragraph paragraph)
         {
             List<Tuple<string, List<Run>, List<Text>>> tuples = new List<Tuple<string, List<Run>, List<Text>>>();
@@ -26,13 +26,10 @@
             var runs = new List<Run>();
             var texts = new List<Text>();
 
-            //段落：所有子级
             foreach (var pChildElement in paragraph.ChildElements)
             {
-                //块
                 if (pChildElement is Run run)
                 {
-                    //文本块
                     if (run.IsText())
                     {
                         var text = run.GetFirstChild<Text>();
@@ -50,10 +47,9 @@
                         texts = new List<Text>();
                     }
                 }
-                //公式，书签...
+                // Non-run elements, such as formulas and bookmarks.
                 else
                 {
-                    //跳过的类型
                     if (pChildElement is BookmarkStart || pChildElement is BookmarkEnd)
                     {
 
@@ -81,18 +77,12 @@
         }
 
         /// <summary>
-        /// 整理字符串到连续字符串块中
+        /// Distributes replacement text across the existing text elements.
         /// </summary>
-        /// <param name="texts">连续字符串块</param>
-        /// <param name="text">待整理字符串</param>
+        /// <param name="texts">The existing text elements.</param>
+        /// <param name="text">The replacement text.</param>
         internal static void TrimStringToInContinuousString(this IEnumerable<Text> texts, string text)
         {
-            /*
-            //假如块为：[A][BC][DE][FG][H]
-            //假如替换：[AB][E][GH]
-            //优化块为：[AB][C][DE][FGH][]
-             */
-
             var allTxtx = string.Concat(texts.SelectMany(o => o.Text));
             var indexState = allTxtx.IndexOf(text);
             if (indexState == -1)

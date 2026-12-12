@@ -18,7 +18,7 @@
 ---
 
 <div align="center">
-<p> 您的 <a href="https://github.com/mini-software/miniexcel">Star</a> 和 <a href="https://miniexcel.github.io">贊助</a> 能幫助 MiniExcel 成長 </p>
+<p> 您的 <a href="https://github.com/mini-software/miniexcel">Star</a> 能幫助 MiniExcel 成長 </p>
 </div>
 
 ---
