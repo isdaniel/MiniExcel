@@ -46,6 +46,7 @@
     <Project Path="src/MiniExcel.OpenXml.FluentMapping/MiniExcel.OpenXml.FluentMapping.csproj" />
     <Project Path="src\MiniExcel\MiniExcel.csproj" />
     <Project Path="src/MiniWord/MiniWord.csproj" />
+    <Project Path="src/MiniPdf/MiniPdf.csproj" />
   </Folder>
 
   <Folder Name="/tests/">
