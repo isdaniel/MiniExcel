@@ -814,6 +814,13 @@ internal partial class OpenXmlTemplate
                     }
                 }
 
+                // A header that repeats the previous one is skipped before its placeholders are replaced: the row is not written, so a value that cannot be written as markup (in a comment, for instance) must not stop the fill for it.
+                if (isHeaderRow && currentHeader == prevHeader)
+                {
+                    headerDiff++;
+                    continue;
+                }
+
                 substXmlRow = rowXml.ToString();
                 substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, MatchDelegate);
                 var conditionalTouchesMarkup = newCellValue.Length != 0 && extract.AsSpan().IndexOfAny('<', '>') >= 0;
