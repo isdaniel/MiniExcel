@@ -273,29 +273,47 @@ internal partial class OpenXmlTemplate
 
     private string RemoveEmptyCellValues(string rowXml, bool canRemoveDirectly)
     {
-        // The serializer always double-quotes t; check the rendered type in case it came from a placeholder.
-        if (canRemoveDirectly && rowXml.IndexOf("<!", StringComparison.Ordinal) < 0 &&
-            rowXml.IndexOf("<?", StringComparison.Ordinal) < 0 &&
-            rowXml.IndexOf(" t=\"" + ExcelDataTypes.CalculatedString + "\"", StringComparison.Ordinal) < 0)
+        // The pattern alone decides a row whose values are all plain children of cells, if no comment or instruction can hold text
+        // that looks like a value.
+        var isPlain = canRemoveDirectly && !HasOpaqueMarkup(rowXml);
+
+        if (isPlain && !HasStringCells(rowXml))
             return EmptyCellValueRegex.Replace(rowXml, string.Empty);
 
         var candidate = EmptyCellValueRegex.Match(rowXml);
         if (!candidate.Success)
             return rowXml;
 
-        // Validate exact matches against the XML reader's element positions, without rebuilding the row or touching other values.
+        // A string keeps a value that is only white space, so that is the one case the pattern cannot decide.
+        if (isPlain && AllWithoutContent(rowXml, candidate))
+            return EmptyCellValueRegex.Replace(rowXml, string.Empty);
+
+        return RemoveEmptyValuesOfCells(rowXml, candidate);
+    }
+
+    private static bool HasOpaqueMarkup(string rowXml) =>
+        rowXml.IndexOf("<!", StringComparison.Ordinal) >= 0 || rowXml.IndexOf("<?", StringComparison.Ordinal) >= 0;
+
+    // The serializer always double-quotes t; check the rendered type in case it came from a placeholder.
+    private static bool HasStringCells(string rowXml) =>
+        rowXml.IndexOf(" t=\"" + ExcelDataTypes.CalculatedString + "\"", StringComparison.Ordinal) >= 0;
+
+    // Removes the matches that are the value of a cell, checking each against the elements that the XML reader finds. A match in a comment, or in an element that only looks like a value, stays, and so does a value of a string that is white space.
+    private string RemoveEmptyValuesOfCells(string rowXml, Match candidate)
+    {
         using var reader = new XmlTextReader(rowXml, XmlNodeType.Element, _rowParserContext ??= CreateRowParserContext())
         {
             DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null
         };
+
         var inRow = false;
-        var inCleanableCell = false;
+        var inCell = false;
+        var inStringCell = false;
         var line = 1;
         var lineStart = 0;
-        var firstRemoval = -1;
-        var lastRemovalEnd = 0;
         StringBuilder? result = null;
+        var copiedUpTo = 0;
 
         // Consume the whole fragment so the namespace context is back in worksheet scope for the next row.
         while (reader.Read())
@@ -304,49 +322,75 @@ internal partial class OpenXmlTemplate
                 continue;
 
             if (reader.Depth == 0)
-                inRow = reader.LocalName == "row" && reader.NamespaceURI == Schemas.SpreadsheetmlXmlMain;
+            {
+                inRow = IsSpreadsheetElement(reader, "row");
+            }
             else if (reader.Depth == 1)
-                inCleanableCell = inRow && reader.LocalName == "c" && reader.NamespaceURI == Schemas.SpreadsheetmlXmlMain &&
-                    reader.GetAttribute("t") != ExcelDataTypes.CalculatedString;
-
-            if (reader.Depth != 2 || !inCleanableCell || reader.LocalName != "v" || reader.NamespaceURI != Schemas.SpreadsheetmlXmlMain)
-                continue;
-
-            while (line < reader.LineNumber)
             {
-                var lineEnd = lineStart + rowXml.AsSpan(lineStart).IndexOfAny('\r', '\n');
-                lineStart = lineEnd + 1;
-                if (rowXml[lineEnd] == '\r' && lineStart < rowXml.Length && rowXml[lineStart] == '\n')
-                    lineStart++;
-                line++;
+                inCell = inRow && IsSpreadsheetElement(reader, "c");
+                inStringCell = inCell && reader.GetAttribute("t") == ExcelDataTypes.CalculatedString;
             }
+            else if (reader.Depth == 2 && inCell && IsSpreadsheetElement(reader, "v"))
+            {
+                var start = GetStartOffset(rowXml, reader, ref line, ref lineStart);
+                if (!StartsAt(ref candidate, start) || (inStringCell && !HasNoContent(rowXml, candidate)))
+                    continue;
 
-            // LinePosition points to the first character of the name, just after '<'.
-            var elementStart = lineStart + reader.LinePosition - 2;
-            while (candidate.Success && candidate.Index < elementStart)
+                result ??= new StringBuilder(rowXml.Length);
+                result.Append(rowXml, copiedUpTo, start - copiedUpTo);
+                copiedUpTo = start + candidate.Length;
                 candidate = candidate.NextMatch();
-
-            if (!candidate.Success || candidate.Index != elementStart)
-                continue;
-
-            if (firstRemoval < 0)
-            {
-                firstRemoval = elementStart;
             }
-            else
-            {
-                result ??= new StringBuilder(rowXml.Length).Append(rowXml, 0, firstRemoval);
-                result.Append(rowXml, lastRemovalEnd, elementStart - lastRemovalEnd);
-            }
-
-            lastRemovalEnd = elementStart + candidate.Length;
-            candidate = candidate.NextMatch();
         }
 
-        if (result is not null)
-            return result.Append(rowXml, lastRemovalEnd, rowXml.Length - lastRemovalEnd).ToString();
+        return result?.Append(rowXml, copiedUpTo, rowXml.Length - copiedUpTo).ToString() ?? rowXml;
+    }
 
-        return firstRemoval >= 0 ? rowXml.Remove(firstRemoval, lastRemovalEnd - firstRemoval) : rowXml;
+    private static bool IsSpreadsheetElement(XmlReader reader, string localName) =>
+        reader.LocalName == localName && reader.NamespaceURI == Schemas.SpreadsheetmlXmlMain;
+
+    // The offset in the text of the '<' of the element that the reader is on. The reader counts lines, a line break being \r, \n or \r\n.
+    private static int GetStartOffset(string text, IXmlLineInfo position, ref int line, ref int lineStart)
+    {
+        while (line < position.LineNumber)
+        {
+            var lineEnd = lineStart + text.AsSpan(lineStart).IndexOfAny('\r', '\n');
+            lineStart = lineEnd + 1;
+            if (text[lineEnd] == '\r' && lineStart < text.Length && text[lineStart] == '\n')
+                lineStart++;
+            line++;
+        }
+
+        // LinePosition points to the first character of the name, just after '<'.
+        return lineStart + position.LinePosition - 2;
+    }
+
+    // Moves to the first match at or after the offset (the matches come in order) and tells whether it starts exactly there.
+    private static bool StartsAt(ref Match candidate, int offset)
+    {
+        while (candidate.Success && candidate.Index < offset)
+            candidate = candidate.NextMatch();
+
+        return candidate.Success && candidate.Index == offset;
+    }
+
+    // nothing sits between the start tag and the end tag of the value that matched (the end tag is the last "</" in the match,
+    // and the start tag cannot hold one: the pattern excludes '<' in its attributes)
+    private static bool HasNoContent(string rowXml, Match value)
+    {
+        var endTag = rowXml.LastIndexOf("</", value.Index + value.Length - 1, value.Length, StringComparison.Ordinal);
+        return rowXml[endTag - 1] == '>';
+    }
+
+    private static bool AllWithoutContent(string rowXml, Match first)
+    {
+        for (var value = first; value.Success; value = value.NextMatch())
+        {
+            if (!HasNoContent(rowXml, value))
+                return false;
+        }
+
+        return true;
     }
 
     private XmlParserContext CreateRowParserContext()

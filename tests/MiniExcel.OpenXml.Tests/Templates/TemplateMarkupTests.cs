@@ -598,6 +598,102 @@ public class TemplateMarkupTests
         Assert.Equal(" <v></v> ", Assert.Single(cells["C1"].Nodes().OfType<XComment>()).Value);
     }
 
+    [Fact]
+    public void StringFormulaCellsOfACollectionRow_LeaveNoEmptyValueInTheRowsAfterTheFirst()
+    {
+        using var template = NewTemplateWithCellMarkup(ws =>
+        {
+            ws.Cell("A1").Value = "formula";
+            ws.Cell("B1").Value = "{{items.name}}";
+        }, "A1", """<x:c r="A1" t="str"><x:f>UPPER(B1)</x:f><x:v>cached</x:v></x:c>""");
+
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items = new[] { new { name = "a" }, new { name = "b" }, new { name = "c" } } });
+
+        var cells = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled)).Descendants(Main + "c")
+            .ToDictionary(c => (string)c.Attribute("r")!);
+        Assert.Equal("cached", cells["A1"].Element(Main + "v")?.Value);
+        foreach (var reference in new[] { "A2", "A3" })
+        {
+            Assert.Equal("UPPER(B1)", cells[reference].Element(Main + "f")?.Value);
+            Assert.Null(cells[reference].Element(Main + "v"));
+        }
+    }
+
+    [Fact]
+    public void StringCellWithoutAValue_IsWrittenWithoutAnEmptyValueElement()
+    {
+        using var template = NewTemplateWithCellMarkup(ws => ws.Cell("A1").Value = "placeholder", "A1",
+            """<x:c r="A1" t="str"><x:v>{{items.name}}</x:v></x:c>""");
+
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items = new[] { new { name = (string?)null }, new { name = "b" } } });
+
+        var cells = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled)).Descendants(Main + "c")
+            .ToDictionary(c => (string)c.Attribute("r")!);
+        Assert.Null(cells["A1"].Element(Main + "v"));
+        Assert.Equal("b", cells["A2"].Element(Main + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CellsOfOneRow_AreCleanedByWhatTheirValueHolds(bool includeComment)
+    {
+        // Breaks if: the values of one row are treated alike. A t="str" cell keeps a value that is only white space (it is a
+        // string, as the result of a formula can be), while a value with nothing in it goes from every cell, and so does a
+        // blank one of a number. The value comes from a placeholder: a <v> with an attribute is not matched at all. A comment
+        // in the row makes the cells be checked one by one, a row without one only when a value holds white space.
+        using var template = NewTemplateWithCellMarkup(ws =>
+        {
+            ws.Cell("A1").Value = "number";
+            ws.Cell("B1").Value = "string";
+            ws.Cell("C1").Value = "string";
+            ws.Cell("D1").Value = "number";
+        }, "A1", """<x:c r="A1"><x:v>{{items.qty}}</x:v></x:c>""");
+        var sheetXml = SheetMarkupAssert.ReadSheetXml(template.FilePath);
+        sheetXml = Regex.Replace(sheetXml, "<x:c r=\"B1\"[^>]*>.*?</x:c>", _ => """<x:c r="B1" t="str"><x:v>{{items.blank}}</x:v></x:c>""");
+        sheetXml = Regex.Replace(sheetXml, "<x:c r=\"C1\"[^>]*>.*?</x:c>", _ => """<x:c r="C1" t="str"><x:v>{{items.name}}</x:v></x:c>""" + (includeComment ? "<!-- note -->" : ""));
+        sheetXml = Regex.Replace(sheetXml, "<x:c r=\"D1\"[^>]*>.*?</x:c>", _ => """<x:c r="D1"><x:v>{{items.blank}}</x:v></x:c>""");
+        SheetHelper.ReplaceFirstSheetXml(template.FilePath, sheetXml);
+
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items = new[] { new { qty = (int?)null, blank = " ", name = (string?)null } } });
+
+        var filledXml = SheetMarkupAssert.ReadSheetXml(filled);
+        var cells = XDocument.Parse(filledXml).Descendants(Main + "c").ToDictionary(c => (string)c.Attribute("r")!);
+        Assert.Null(cells["A1"].Element(Main + "v"));
+        Assert.NotNull(cells["B1"].Element(Main + "v"));
+        Assert.Null(cells["C1"].Element(Main + "v"));
+        Assert.Null(cells["D1"].Element(Main + "v"));
+        // the text of the value, a reader that skips white space would not show it
+        Assert.Single(Regex.Matches(filledXml, "<(?:x:)?v> </(?:x:)?v>"));
+    }
+
+    [Fact]
+    public void ValueAfterMultiLineText_IsFoundWhenTheCellsAreChecked()
+    {
+        // Breaks if: the line and the column that the reader gives for an element are not converted to the offset in the text of
+        // the row, which has line breaks in it: the empty value after the text is left in place. The comment makes the cells be
+        // checked one by one.
+        using var template = NewTemplateWithCellMarkup(ws =>
+        {
+            ws.Cell("A1").Value = "text";
+            ws.Cell("B1").Value = "number";
+        }, "A1", "<x:c r=\"A1\" t=\"inlineStr\"><x:is><x:t>first\nsecond\r\nthird</x:t></x:is></x:c><!-- note -->");
+        var sheetXml = Regex.Replace(SheetMarkupAssert.ReadSheetXml(template.FilePath), "<x:c r=\"B1\"[^>]*>.*?</x:c>",
+            _ => """<x:c r="B1"><x:v>{{items.qty}}</x:v></x:c>""");
+        SheetHelper.ReplaceFirstSheetXml(template.FilePath, sheetXml);
+
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items = new[] { new { qty = (int?)null } } });
+
+        var cells = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled)).Descendants(Main + "c")
+            .ToDictionary(c => (string)c.Attribute("r")!);
+        Assert.Equal("first\nsecond\nthird", cells["A1"].Value);
+        Assert.Null(cells["B1"].Element(Main + "v"));
+    }
+
     [Theory]
     [InlineData(" ", null)]
     [InlineData("\u00A0", 7)]
@@ -680,6 +776,37 @@ public class TemplateMarkupTests
         using var source = File.OpenRead(template.FilePath);
         using var filled = new MemoryStream();
         Assert.Throws<System.Xml.XmlException>(() => _templater.FillTemplate(filled, source, new { items }));
+    }
+
+    [Fact]
+    public void HeaderRowThatRepeatsThePreviousHeader_IsSkippedBeforeItsMarkupIsChecked()
+    {
+        // Breaks if: the placeholders of a header row that repeats the previous header are replaced, and the markup that
+        // comes of them is checked, before the row is skipped. The value A--B cannot be written in a comment, so the fill
+        // would stop for a row that is left out anyway (the fill of master finishes: it skips the row).
+        // The label is only in the comment: the header of a row is made of the values that are in its cells.
+        using var template = NewTemplateWithCellMarkup(
+            ws => ws.Cell("A1").Value = "placeholder",
+            "A1",
+            """<x:c r="A1" t="inlineStr"><x:is><x:t>@header{{items.title}}</x:t></x:is></x:c><!-- {{items.label}} -->""");
+
+        // a header without a value repeats the one before it
+        var items = new[]
+        {
+            new { title = "x", label = "ok" },
+            new { title = (string?)null, label = "A--B" },
+            new { title = "y", label = "z" },
+        };
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items });
+
+        var sheet = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled));
+        Assert.Equal([" ok ", " z "], sheet.DescendantNodes().OfType<XComment>().Select(c => c.Value));
+
+        var cells = ReadCellTexts(filled);
+        Assert.Equal("x", cells["A1"]);
+        Assert.Equal("y", cells["A2"]);
+        Assert.DoesNotContain("A3", cells.Keys);
     }
 
     [Fact]
