@@ -355,6 +355,46 @@ public class TemplateMarkupTests
     }
 
     [Fact]
+    public void CollectionRowsWithImages_InRowsOfTheX14AcNamespace_AreParsedAndKeepTheAttribute()
+    {
+        using var template = NewTemplate(ws =>
+        {
+            ws.Cell("A1").Value = "{{Products.Name}}";
+            ws.Cell("B1").Value = "{{Products.Image}}";
+        });
+        using var path = AutoDeletingPath.Create();
+        File.WriteAllBytes(path.FilePath, template.ToArray());
+        SheetHelper.ReplaceFirstSheetXml(path.FilePath, SheetMarkupAssert.ReadSheetXml(path.FilePath)
+            .Replace("<x:row r=\"1\"", "<x:row r=\"1\" x14ac:dyDescent=\"0.25\""));
+        Assert.Contains("x14ac:dyDescent", SheetMarkupAssert.ReadSheetXml(path.FilePath));
+        Assert.Contains($"xmlns:x14ac=\"{X14Ac.NamespaceName}\"", SheetMarkupAssert.ReadSheetXml(path.FilePath));
+
+        var image = File.ReadAllBytes(PathHelper.GetFile("xlsx/Issue327/TestIssue327.png"));
+        using var filled = new MemoryStream();
+        using (var source = File.OpenRead(path.FilePath))
+        {
+            _templater.FillTemplate(filled, source, new
+            {
+                Products = new[]
+                {
+                    new { Name = "A", Image = image },
+                    new { Name = "B", Image = image },
+                }
+            });
+        }
+
+        var sheetXml = SheetMarkupAssert.ReadSheetXml(filled);
+        SheetMarkupAssert.AssertCompact(sheetXml, minimumCells: 4);
+        var rows = XDocument.Parse(sheetXml).Descendants(Main + "row").ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row => Assert.Equal("0.25", (string?)row.Attribute(X14Ac + "dyDescent")));
+
+        filled.Seek(0, SeekOrigin.Begin);
+        using var zip = new ZipArchive(filled, ZipArchiveMode.Read, leaveOpen: true);
+        Assert.Equal(2, zip.Entries.Count(e => e.FullName.StartsWith("xl/media/", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
     public void MergedRowLists_KeepTheX14AcPrefix_AsCompactMarkup()
     {
         // Breaks if: the extra rows that are written for a merged cell spanning several rows (they are serialized as a
@@ -867,6 +907,47 @@ public class TemplateMarkupTests
         filled.Position = 0;
         var row = Assert.Single(_importer.Query(filled));
         Assert.Equal(" ", (string?)row.B);
+    }
+
+    [Theory]
+    [InlineData("formula", false)]
+    [InlineData("formula", true)]
+    [InlineData("image", false)]
+    [InlineData("image", true)]
+    public async Task TextPlaceholderInStringFormulaCache_PreservesSpace_WhenTheRowIsParsedAgain(string reparseBy, bool asynchronous)
+    {
+        using var template = NewTemplateWithCellMarkup(ws =>
+        {
+            ws.Cell("A1").Value = "{{items.name}}";
+            ws.Cell("B1").Value = "placeholder";
+            ws.Cell("C1").Value = reparseBy == "formula" ? "$=1+1" : "{{items.photo}}";
+        }, "B1", """<x:c r="B1" t="str"><x:f>" "</x:f><x:v>{{items.label}}</x:v></x:c>""");
+
+        var photo = File.ReadAllBytes(PathHelper.GetFile("xlsx/Issue327/TestIssue327.png"));
+        var values = new { items = new[] { new { name = "a", label = " ", photo } } };
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = new MemoryStream();
+        if (asynchronous)
+            await _templater.FillTemplateAsync(filled, source, values);
+        else
+            _templater.FillTemplate(filled, source, values);
+
+        var sheetXml = SheetMarkupAssert.ReadSheetXml(filled);
+        var cells = XDocument.Parse(sheetXml, System.Xml.Linq.LoadOptions.PreserveWhitespace)
+            .Descendants(Main + "c").ToDictionary(c => (string)c.Attribute("r")!);
+        if (reparseBy == "formula")
+        {
+            Assert.Equal("1+1", cells["C1"].Element(Main + "f")?.Value);
+        }
+        else
+        {
+            filled.Seek(0, SeekOrigin.Begin);
+            using var zip = new ZipArchive(filled, ZipArchiveMode.Read, leaveOpen: true);
+            Assert.Single(zip.Entries, e => e.FullName.StartsWith("xl/media/", StringComparison.OrdinalIgnoreCase));
+        }
+
+        Assert.Equal(" ", cells["B1"].Element(Main + "v")?.Value);
+        SheetMarkupAssert.AssertCompact(sheetXml, minimumCells: 3);
     }
 
     [Fact]

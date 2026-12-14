@@ -823,7 +823,7 @@ internal partial class OpenXmlTemplate
 
                 substXmlRow = rowXml.ToString();
                 substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, MatchDelegate);
-                var conditionalTouchesMarkup = newCellValue.Length != 0 && extract.AsSpan().IndexOfAny('<', '>') >= 0;
+                var conditionalTouchesMarkup = !string.IsNullOrEmpty(newCellValue) && extract.AsSpan().IndexOfAny('<', '>') >= 0;
                 substXmlRow = RemoveEmptyCellValues(substXmlRow, canRemoveEmptyValuesDirectly && !conditionalTouchesMarkup);
             }
 
