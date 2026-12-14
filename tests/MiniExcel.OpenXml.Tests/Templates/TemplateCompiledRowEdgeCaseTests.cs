@@ -179,6 +179,39 @@ public class TemplateCompiledRowEdgeCaseTests
     }
 
     [Fact]
+    public void CellTypeFromAPlaceholder_DecidesWhetherABlankValueIsKept()
+    {
+        // Breaks if: the type of a cell is read from the template and not from the tag that is rendered. The type here comes of a
+        // placeholder, and a string keeps a value that is white space (it is only removed when it has nothing in it), another type does not.
+        using var template = NewTemplateWithCellMarkup(ws => ws.Cell("A1").Value = "placeholder", "A1", """
+            <x:c r="A1" t="{{items.kind}}"><x:v>{{items.text}}</x:v></x:c>
+            """);
+
+        var items = new[]
+        {
+            new { kind = "str", text = " " },
+            new { kind = "n", text = " " },
+            new { kind = "str", text = "" },
+            new { kind = "n", text = "" },
+            new { kind = "str", text = "x" },
+        };
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items });
+
+        var sheet = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled), System.Xml.Linq.LoadOptions.PreserveWhitespace);
+        var values = sheet.Descendants(Main + "row")
+            .Select(r => r.Elements(Main + "c").First().Elements(Main + "v").Select(v => v.Value).ToList())
+            .ToList();
+
+        Assert.Equal(5, values.Count);
+        Assert.Equal([" "], values[0]);
+        Assert.Empty(values[1]);
+        Assert.Empty(values[2]);
+        Assert.Empty(values[3]);
+        Assert.Equal(["x"], values[4]);
+    }
+
+    [Fact]
     public void HeaderOfAnObjectTypedProperty_IsFormattedAsItsDeclaredType()
     {
         // Breaks if: the value that a header is made of, and the one that @header puts in its cell, is formatted for the type of the

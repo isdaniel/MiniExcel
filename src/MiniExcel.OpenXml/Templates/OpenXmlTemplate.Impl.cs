@@ -17,44 +17,20 @@ internal partial class OpenXmlTemplate
     // Captures the column letters and row number separately.
     private const string CellPattern = "([A-Z]+)([0-9]+)";
 
-    // Stops unfinished placeholders at markup or a newline; a single '}' is part of the expression.
-    private const string TemplatePattern = @"\{\{([^<>\n}]*(?:\}(?!\})[^<>\n}]*)*)\}\}";
-
-    // Allows angle brackets in placeholders inside comments, processing instructions, and CDATA.
-    private const string LiteralTemplatePattern = @"\{\{([^\n}]*(?:\}(?!\})[^\n}]*)*)\}\}";
-
-    // Matches opaque XML tokens separately from ordinary placeholders.
-    private const string TemplateWithXmlTokensPattern = @"<!--[\s\S]*?-->|(?<instruction><\?[\s\S]*?\?>)|<!\[CDATA\[(?<cdata>[\s\S]*?)\]\]>|" + TemplatePattern;
-
     // Detects placeholders in cell values that should be kept on repeated rows.
     private const string NonTemplatePattern = @".*?\{\{.*?\}\}.*?";
-
-    // Matches blank values with only namespace declarations, leaving metadata attributes alone.
-    private const string EmptyCellValuePattern = """<(?:[^<>:/ \t\r\n]+:)?v(?: xmlns(?::[^<>=:"/ \t\r\n]+)?="[^"<>]*")*>\s*</(?:[^<>:/ \t\r\n]+:)?v>""";
 
 #if NET
     [GeneratedRegex(ExpressionPattern)] private static partial Regex ExpressionRegex();
     private static readonly Regex IsExpressionRegex = ExpressionRegex();
     [GeneratedRegex(CellPattern)] private static partial Regex CellRegexImpl();
     private static readonly Regex CellRegex = CellRegexImpl();
-    [GeneratedRegex(TemplatePattern)] private static partial Regex TemplateRegexImpl();
-    private static readonly Regex TemplateRegex = TemplateRegexImpl();
-    [GeneratedRegex(LiteralTemplatePattern)] private static partial Regex LiteralTemplateRegexImpl();
-    private static readonly Regex LiteralTemplateRegex = LiteralTemplateRegexImpl();
-    [GeneratedRegex(TemplateWithXmlTokensPattern)] private static partial Regex TemplateWithXmlTokensRegexImpl();
-    private static readonly Regex TemplateWithXmlTokensRegex = TemplateWithXmlTokensRegexImpl();
     [GeneratedRegex(NonTemplatePattern)] private static partial Regex NonTemplateRegexImpl();
     private static readonly Regex NonTemplateRegex = NonTemplateRegexImpl();
-    [GeneratedRegex(EmptyCellValuePattern)] private static partial Regex EmptyCellValueRegexImpl();
-    private static readonly Regex EmptyCellValueRegex = EmptyCellValueRegexImpl();
 #else
     private static readonly Regex IsExpressionRegex = new(ExpressionPattern, RegexOptions.Compiled);
     private static readonly Regex CellRegex = new(CellPattern, RegexOptions.Compiled);
-    private static readonly Regex TemplateRegex = new(TemplatePattern, RegexOptions.Compiled);
-    private static readonly Regex LiteralTemplateRegex = new(LiteralTemplatePattern, RegexOptions.Compiled);
-    private static readonly Regex TemplateWithXmlTokensRegex = new(TemplateWithXmlTokensPattern, RegexOptions.Compiled);
     private static readonly Regex NonTemplateRegex = new(NonTemplatePattern, RegexOptions.Compiled);
-    private static readonly Regex EmptyCellValueRegex = new(EmptyCellValuePattern, RegexOptions.Compiled);
 #endif
 
     private readonly List<XRowInfo> _xRowInfos = [];
@@ -297,349 +273,8 @@ internal partial class OpenXmlTemplate
         }
     }
 
-    [CreateSyncVersion]
-    private async Task WriteSheetXmlAsync(XmlWriter writer, XElement worksheet, XElement sheetData, bool mergeCells = false, CancellationToken cancellationToken = default)
-    {
-        // TODO: Can we make this less complex?
-
-        using var serializer = new ScopedXmlSerializer();
-        var worksheetScope = CreateWorksheetScope(worksheet);
-        SetRowScope(worksheetScope, sheetData, serializer);
-        _collectionRowPlans.Clear();
-
-        var conditionalFormatRanges = ParseConditionalFormatRanges(worksheet).ToList();
-        var newConditionalFormatRanges = new List<ConditionalFormatRange>();
-        newConditionalFormatRanges.AddRange(conditionalFormatRanges);
-
-        sheetData.RemoveAll();
-        worksheet.Elements(SpreadsheetNs + "conditionalFormatting").Remove();
-        
-        var prefix = worksheet.GetPrefixOfNamespace(SpreadsheetNs);
-        var fullPrefix = !string.IsNullOrEmpty(prefix) ? $"{prefix}:" : "";
-
-        // Detached elements are serialized in the worksheet scope, so a local declaration can shadow an inherited prefix.
-        var phoneticPr = worksheet.Element(SpreadsheetNs + "phoneticPr");
-        phoneticPr?.Remove();
-
-        // Extract autoFilter - must be written before mergeCells and phoneticPr per ECMA-376
-        var autoFilter = worksheet.Element(SpreadsheetNs + "autoFilter");
-        autoFilter?.Remove();
-
-        var beforeSheetData = worksheet.Element(SpreadsheetNs + "sheetData")?.ElementsBeforeSelf() ?? [];
-        var afterSheetData = (worksheet.Element(SpreadsheetNs + "sheetData")?.ElementsAfterSelf() ?? []).ToList();
-
-        // Extract all elements that come after sheetData but before autoFilter to insert them back after the data has been handled
-        var betweenSheetDataAndAutoFilter = afterSheetData.FindAll(e =>
-            e.Name.LocalName is "sheetCalcPr" or "sheetProtection" or "protectedRanges" or "scenarios");
-        afterSheetData.RemoveAll(e =>
-            e.Name.LocalName is "sheetCalcPr" or "sheetProtection" or "protectedRanges" or "scenarios");
-        
-        // Extract all elements that come after autoFilter but before mergeCells to add them back at the correct place after autoFilter has been handled
-        var betweenAutoFilterAndMergeCells = afterSheetData.FindAll(e =>
-            e.Name.LocalName is "sortState" or "dataConsolidate" or "customSheetViews");
-        afterSheetData.RemoveAll(e =>
-            e.Name.LocalName is "sortState" or "dataConsolidate" or "customSheetViews");
-
-        // Shadowing the remaining elements in afterSheetData to mark that they are to be inserted after mergeCells has been handled
-        var afterMergeCells = afterSheetData;
-
-        await writer.WriteStartElementAsync(null, "worksheet", Schemas.SpreadsheetmlXmlMain).ConfigureAwait(false);
-
-        // The declarations come first: an attribute whose prefix is declared further on (mc:Ignorable of a worksheet written by ClosedXML) would get a prefix of its own from the writer (p3), next to the declared one.
-        foreach (var attr in worksheet.Attributes().OrderBy(a => !a.IsNamespaceDeclaration))
-        {
-            var (nsPrefix, ns) = attr is { IsNamespaceDeclaration: true, Name.LocalName: not "xmlns" } 
-                ? ("xmlns", null as string) 
-                : (null, attr.Name.NamespaceName);
-
-            await writer.WriteAttributeStringAsync(nsPrefix, attr.Name.LocalName, ns, attr.Value).ConfigureAwait(false);
-        }
-
-        foreach (var beforeElement in beforeSheetData)
-        {
-            await beforeElement.WriteToAsync(writer, cancellationToken).ConfigureAwait(false);
-        }
-
-        // A prefix selected from the worksheet could be rebound by a declaration on sheetData.
-        await writer.WriteStartElementAsync(string.Empty, "sheetData", Schemas.SpreadsheetmlXmlMain).ConfigureAwait(false);
-
-        // the rows are written in the scope of the declarations of the sheetData that the worksheet does not make already
-        foreach (var declaration in _sheetDataDeclarations)
-        {
-            await writer.WriteAttributeStringAsync("xmlns", declaration.Name.LocalName, null, declaration.Value).ConfigureAwait(false);
-        }
-
-        if (mergeCells)
-        {
-            MergeCells(_xRowInfos);
-        }
-
-        #region Generate rows and cells
-
-        int rowIndexDiff = 0;
-
-        // for formula cells
-        int enumrowstart = -1;
-        int enumrowend = -1;
-
-        // for grouped cells
-        bool groupingStarted = false;
-        bool hasEverGroupStarted = false;
-        int groupStartRowIndex = 0;
-        IList<object>? cellIEnumerableValues = null;
-        bool isCellIEnumerableValuesSet = false;
-        int cellIEnumerableValuesIndex = 0;
-        int groupRowCount = 0;
-        int headerDiff = 0;
-        bool isFirstRound = true;
-        string prevHeader = "";
-        int mergeRowCount = 0;
-
-        for (int rowNo = 0; rowNo < _xRowInfos.Count; rowNo++)
-        {
-            var isHeaderRow = false;
-            var currentHeader = "";
-
-            var rowInfo = _xRowInfos[rowNo];
-            var row = rowInfo.Row;
-
-            SpecialCellType specialCellType = default;
-            foreach (var cell in row.Elements(SpreadsheetNs + "c"))
-            {
-                specialCellType = cell.Value switch
-                {
-                    "@group" => SpecialCellType.Group,
-                    "@endgroup" => SpecialCellType.Endgroup,
-                    "@merge" or "@endmerge" => SpecialCellType.Merge,
-                    var s when s.StartsWith("@header") => SpecialCellType.Header,
-                    _ => SpecialCellType.None
-                };
-
-                if (specialCellType != SpecialCellType.None)
-                    break;
-            }
-            
-            if (specialCellType == SpecialCellType.Group)
-            {
-                groupingStarted = true;
-                hasEverGroupStarted = true;
-                groupStartRowIndex = rowNo;
-                isFirstRound = true;
-                prevHeader = "";
-                continue;
-            }
-            else if (specialCellType == SpecialCellType.Endgroup)
-            {
-                if (cellIEnumerableValuesIndex >= cellIEnumerableValues?.Count - 1)
-                {
-                    groupingStarted = false;
-                    groupStartRowIndex = 0;
-                    cellIEnumerableValues = null;
-                    isCellIEnumerableValuesSet = false;
-                    headerDiff++;
-                    continue;
-                }
-
-                rowNo = groupStartRowIndex;
-                cellIEnumerableValuesIndex++;
-                isFirstRound = false;
-                continue;
-            }
-            else if (specialCellType == SpecialCellType.Header)
-            {
-                isHeaderRow = true;
-            }
-            else if (mergeCells && specialCellType == SpecialCellType.Merge)
-            {
-                mergeRowCount++;
-                continue;
-            }
-
-            if (groupingStarted && !isCellIEnumerableValuesSet)
-            {
-                cellIEnumerableValues = rowInfo.CellIlListValues ?? rowInfo.CellIEnumerableValues?.Cast<object>().ToList() ?? [];
-                isCellIEnumerableValuesSet = true;
-            }
-
-            var groupingRowDiff = hasEverGroupStarted
-                ? cellIEnumerableValuesIndex * groupRowCount - headerDiff - 1 : 0;
-
-            if (groupingStarted)
-            {
-                if (isFirstRound)
-                {
-                    groupRowCount++;
-                }
-
-                if (cellIEnumerableValues is not null)
-                {
-                    rowInfo.CellIEnumerableValuesCount = 1;
-
-                    var listValue = new List<object> { cellIEnumerableValues[cellIEnumerableValuesIndex] };
-                    rowInfo.CellIEnumerableValues = listValue;
-                    rowInfo.CellIlListValues = listValue;
-                }
-            }
-
-            if (row.Attribute("r")?.Value is not { } rVal || !int.TryParse(rVal, out var originRowIndex))
-                throw new NotSupportedException("The format of the chosen template is not currently supported.");
-
-            var newRowIndex = originRowIndex + rowIndexDiff + groupingRowDiff - mergeRowCount;
-            var (rowStartTag, rowEndTag, addedRowPrefix) = SerializeRowTags(row, serializer);
-            var innerXml = SerializeRowContent(row, addedRowPrefix, serializer);
-
-            var rowXml = new StringBuilder(rowStartTag);
-            if (rowInfo.CellIEnumerableValues is not null)
-            {
-                enumrowstart = newRowIndex;
-                var generateCellValuesContext = new GenerateCellValuesContext
-                {
-                    CurrentHeader = currentHeader,
-                    HeaderDiff = headerDiff,
-                    EnumerableIndex = 0,
-                    IsFirst = true,
-                    NewRowIndex = newRowIndex,
-                    PrevHeader = prevHeader,
-                    RowIndexDiff = rowIndexDiff,
-                };
-
-                generateCellValuesContext = await GenerateCellValuesAsync(generateCellValuesContext, rowEndTag, addedRowPrefix, writer, serializer, rowXml, mergeRowCount, isHeaderRow, rowInfo, row, groupingRowDiff, innerXml, rowStartTag, row, cancellationToken).ConfigureAwait(false);
-
-                rowIndexDiff = generateCellValuesContext.RowIndexDiff;
-                headerDiff = generateCellValuesContext.HeaderDiff;
-                prevHeader = generateCellValuesContext.PrevHeader;
-                newRowIndex = generateCellValuesContext.NewRowIndex;
-
-                enumrowend = newRowIndex - 1;
-
-                var conditionalFormats = conditionalFormatRanges.Where(cfr => cfr.Ranges.Any(r => r.ContainsRow(originRowIndex)));
-                foreach (var conditionalFormat in conditionalFormats)
-                {
-                    var newConditionalFormat = new XElement(conditionalFormat.Node);
-                    var sqref = newConditionalFormat.Attribute("sqref");
-                    var ranges = conditionalFormat.Ranges
-                        .Where(r => r.ContainsRow(originRowIndex))
-                        .Select(r => r with { StartRow = enumrowstart, EndRow = enumrowend })
-                        .ToList();
-
-                    sqref?.Value = string.Join(" ", ranges.Select(r => $"{CellReferenceConverter.GetAlphabeticalIndex(r.StartColumn)}{r.StartRow}:{CellReferenceConverter.GetAlphabeticalIndex(r.EndColumn)}{r.EndRow}"));
-                    newConditionalFormatRanges.Remove(conditionalFormat);
-                    newConditionalFormatRanges.Add(new ConditionalFormatRange
-                    {
-                        Node = newConditionalFormat,
-                        Ranges = ranges
-                    });
-                }
-            }
-            else
-            {
-                // a row that holds formulas or images is converted first: it is the template, not the text, that knows them
-                var content = innerXml;
-                var formulas = PrepareStaticRow(row, newRowIndex, addedRowPrefix, serializer, ref content);
-
-                rowXml.Append($@" r=""{newRowIndex}"">")
-                    .Append(content)
-                    .Replace("{{$rowindex}}", newRowIndex.ToString())
-                    .Replace("{{$enumrowstart}}", enumrowstart.ToString())
-                    .Replace("{{$enumrowend}}", enumrowend.ToString())
-                    .Append(rowEndTag);
-
-                RegisterFormulaCells(formulas, newRowIndex);
-                await writer.WriteRawAsync(rowXml.ToString()).ConfigureAwait(false);
-
-                //mergecells
-                if (rowInfo.RowMercells is null)
-                    continue;
-
-                foreach (var mergeCell in rowInfo.RowMercells)
-                {
-                    var newMergeCell = new XMergeCell(mergeCell);
-                    newMergeCell.Y1 = newMergeCell.Y1 + rowIndexDiff + groupingRowDiff - mergeRowCount;
-                    newMergeCell.Y2 = newMergeCell.Y2 + rowIndexDiff + groupingRowDiff - mergeRowCount;
-                    _newXMergeCellInfos.Add(newMergeCell);
-                }
-            }
-            // get the row's all mergecells then update the rowindex
-        }
-
-        #endregion
-
-        await writer.WriteEndElementAsync().ConfigureAwait(false);
-
-        // ECMA-376 element order: sheetData → sheetCalcPr → sheetProtection → protectedRanges → scenarios →
-        // autoFilter → sortState → dataConsolidate → customSheetViews → mergeCells → phoneticPr → conditionalFormatting
-        // 0. elements of the original sheet that must come before autoFilter and mergeCells (#1077)
-        foreach (var element in betweenSheetDataAndAutoFilter)
-        {
-            await element.WriteToAsync(writer, cancellationToken).ConfigureAwait(false);
-        }
-
-        // 1. autoFilter (must come before mergeCells)
-        if (autoFilter is not null)
-        {
-            await WriteElementInScopeAsync(writer, worksheetScope, autoFilter, serializer, cancellationToken).ConfigureAwait(false);
-        }
-
-        // 1b. elements of the original sheet that sit between autoFilter and mergeCells
-        foreach (var element in betweenAutoFilterAndMergeCells)
-        {
-            await element.WriteToAsync(writer, cancellationToken).ConfigureAwait(false);
-        }
-
-        // 2. mergeCells
-        if (_newXMergeCellInfos.Count != 0)
-        {
-            await writer.WriteRawAsync($"<{fullPrefix}mergeCells count=\"{_newXMergeCellInfos.Count}\">").ConfigureAwait(false);
-            foreach (var cell in _newXMergeCellInfos)
-            {
-                await writer.WriteRawAsync(cell.ToXmlString(prefix)).ConfigureAwait(false);
-            }
-            await writer.WriteRawAsync($"</{fullPrefix}mergeCells>\r\n").ConfigureAwait(false);
-        }
-
-        // 3. phoneticPr
-        if (phoneticPr is not null)
-        {
-            await WriteElementInScopeAsync(writer, worksheetScope, phoneticPr, serializer, cancellationToken).ConfigureAwait(false);
-        }
-
-        // 4. conditionalFormatting
-        foreach (var conditionalFormat in newConditionalFormatRanges)
-        {
-            if (conditionalFormat.Node is not { } conditionalFormatNode)
-                continue;
-
-            await WriteElementInScopeAsync(writer, worksheetScope, conditionalFormatNode, serializer, cancellationToken).ConfigureAwait(false);
-        }
-
-        var hasImagesForSheet = _files.Exists(file => file.SheetIndex == _currentSheetIndex && file.IsImage);
-        var shouldWriteDrawing = hasImagesForSheet && !worksheet.Elements(SpreadsheetNs + "drawing").Any();
-        var drawingWritten = false;
-
-        foreach (var afterElement in afterMergeCells)
-        {
-            if (shouldWriteDrawing && !drawingWritten)
-            {
-                var isDrawingPrecedingElement = afterElement.Name.LocalName is "legacyDrawing" or "legacyDrawingHF"
-                    or "drawingHF" or "picture" or "oleObjects" or "controls" or "webPublishItems" or "tableParts" or "extLst";
-
-                if (isDrawingPrecedingElement)
-                {
-                    await WriteDrawingReferenceAsync(writer, prefix, _currentSheetIndex).ConfigureAwait(false);
-                    drawingWritten = true;
-                }
-            }
-
-            await afterElement.WriteToAsync(writer, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (shouldWriteDrawing && !drawingWritten)
-        {
-            await WriteDrawingReferenceAsync(writer, prefix, _currentSheetIndex).ConfigureAwait(false);
-        }
-
-        await writer.WriteEndElementAsync().ConfigureAwait(false);
-    }
+    // The sheet of the template is written in three parts: what comes before the rows, the rows (WriteRowsAsync) and what comes after them.
+    // The code of the parts is in OpenXmlTemplate.SheetRows.cs.
 
     //todo: refactor in a way that needs less parameters
     [CreateSyncVersion]
@@ -649,8 +284,7 @@ internal partial class OpenXmlTemplate
         string? addedRowPrefix,
         XmlWriter writer,
         ScopedXmlSerializer serializer,
-        StringBuilder rowXml, 
-        int mergeRowCount, 
+        int mergeRowCount,
         bool isHeaderRow, 
         XRowInfo rowInfo, 
         XElement row, 
@@ -669,44 +303,29 @@ internal partial class OpenXmlTemplate
         var currentHeader = generateCellValuesContext.CurrentHeader;
         // What the row is made of does not change from one round of a group to the next, so it is made once for the row.
         var plan = GetCollectionRowPlan(rowInfo, rowElement, isHeaderRow, rowStartTag, rowEndTag, innerXml, addedRowPrefix, serializer);
-        var canRemoveEmptyValuesDirectly = plan.CanRemoveEmptyValuesDirectly;
-        var notFirstRowElement = plan.NotFirstRow;
         var binding = plan.Binding;
-        var compiledRows = plan.Rows;
-        var headerSlots = plan.HeaderSlots;
+        var rowXml = _rowBuffer;
 
         foreach (var item in rowInfo.CellIEnumerableValues)
         {
             iEnumerableIndex++;
 
-            var compiledRow = compiledRows is null ? null : isFirst ? compiledRows.First : compiledRows.Rest;
-            if (compiledRow is not null)
+            var compiledRow = isFirst ? plan.Rows.First : plan.Rows.Rest;
+            binding.Bind(item);
+            foreach (var slot in plan.HeaderSlots)
             {
-                binding.Bind(item);
-                foreach (var slot in headerSlots)
-                {
-                    currentHeader += binding.GetDeclared(slot);
-                }
-
-                // A header that repeats the previous one is skipped before it is rendered.
-                if (isHeaderRow && item is not null && currentHeader == prevHeader)
-                {
-                    headerDiff++;
-                    continue;
-                }
-
-                rowXml.Clear();
-                RenderRow(compiledRow, binding, rowXml, newRowIndex, item is null);
+                currentHeader += binding.GetDeclared(slot);
             }
-            else
+
+            // A header that repeats the previous one is skipped before it is rendered.
+            if (isHeaderRow && item is not null && currentHeader == prevHeader)
             {
-                (var skipped, currentHeader) = RenderRowByText(rowXml, rowStartTag, rowEndTag, innerXml, newRowIndex, item, rowInfo, row, isHeaderRow, currentHeader, prevHeader, canRemoveEmptyValuesDirectly);
-                if (skipped)
-                {
-                    headerDiff++;
-                    continue;
-                }
+                headerDiff++;
+                continue;
             }
+
+            rowXml.Length = 0;
+            RenderRow(compiledRow, binding, rowXml, newRowIndex, item is null);
 
             if (isHeaderRow)
             {
@@ -728,37 +347,14 @@ internal partial class OpenXmlTemplate
             }
             else
             {
-                if (compiledRows is null)
-                {
-                    innerXml = SerializeRowContent(notFirstRowElement, addedRowPrefix, serializer);
-                }
-
                 isFirst = false;
             }
 
             var mergeBaseRowIndex = newRowIndex;
             newRowIndex += rowInfo.IEnumerableMercell?.Height ?? 1;
 
-            // Replace {{$rowindex}} in the already-built substXmlRow
-            if (compiledRows is null)
-            {
-                rowXml.Replace("{{$rowindex}}", mergeBaseRowIndex.ToString());
-            }
-
-            // replace formulas
-            string finalXml;
-            if (compiledRow is not null)
-            {
-                RegisterFormulaCells(compiledRow.Formulas, mergeBaseRowIndex);
-                finalXml = rowXml.ToString();
-            }
-            else
-            {
-                ProcessFormulas(rowXml, newRowIndex, serializer);
-                finalXml = CaptureAndClearImageMarkers(rowXml.ToString(), serializer);
-            }
-
-            await writer.WriteRawAsync(finalXml).ConfigureAwait(false);
+            RegisterFormulaCells(compiledRow.Formulas, mergeBaseRowIndex);
+            await writer.WriteRawAsync(rowXml.Chars, 0, rowXml.Length).ConfigureAwait(false);
 
             //mergecells
             if (rowInfo.RowMercells is null)
@@ -817,166 +413,6 @@ internal partial class OpenXmlTemplate
         };
     }
 
-    // The text of the row is searched for the placeholders of the item: what is done for a row that is not compiled.
-    // Tells whether the row is skipped because its header repeats the previous one.
-    private (bool Skipped, string CurrentHeader) RenderRowByText(
-        StringBuilder rowXml,
-        string rowStartTag,
-        string rowEndTag,
-        string innerXml,
-        int newRowIndex,
-        object? item,
-        XRowInfo rowInfo,
-        XElement row,
-        bool isHeaderRow,
-        string currentHeader,
-        string prevHeader,
-        bool canRemoveEmptyValuesDirectly)
-    {
-        rowXml.Clear()
-            .Append(rowStartTag)
-            .Append($@" r=""{newRowIndex}"">")
-            .Append(innerXml)
-            .Replace("{{$rowindex}}", newRowIndex.ToString())
-            .Append(rowEndTag);
-
-        var rowXmlString = rowXml.ToString();
-        var extract = "";
-        var newCellValue = "";
-
-        var ifIndex = rowXmlString.IndexOf("@if", StringComparison.Ordinal);
-        var endifIndex = rowXmlString.IndexOf("@endif", StringComparison.Ordinal);
-
-        if (ifIndex != -1 && endifIndex != -1)
-        {
-            extract = rowXmlString.Substring(ifIndex, endifIndex - ifIndex + 6);
-        }
-        var lines = extract.Split('\n');
-
-        var isDictOrTable = rowInfo.IsDictionary || rowInfo.IsDataTable;
-        var dict = item as IDictionary<string, object?>;
-        var dataRow = item as DataRow;
-
-        for (var i = 0; i < lines.Length; i++)
-        {
-            if (lines[i].Contains("@if") || lines[i].Contains("@elseif"))
-            {
-                // The line comes from the cell XML, where ">" and "<" are stored as "&gt;" and "&lt;"
-                var newLines = System.Net.WebUtility.HtmlDecode(lines[i])
-                    .Replace("@elseif(", "")
-                    .Replace("@if(", "")
-                    .Replace(")", "")
-                    .Split(' ');
-
-                object? value;
-                if (rowInfo.IsDictionary)
-                {
-                    value = dict![newLines[0]];
-                }
-                else if (rowInfo.IsDataTable)
-                {
-                    value = dataRow![newLines[0]];
-                }
-                else
-                {
-                    var prop = rowInfo.PropsMap[newLines[0]];
-                    value = prop.PropertyInfoOrFieldInfo switch
-                    {
-                        PropertyInfoOrFieldInfo.PropertyInfo => prop.PropertyInfo.GetValue(item),
-                        PropertyInfoOrFieldInfo.FieldInfo => prop.FieldInfo.GetValue(item),
-                        _ => string.Empty
-                    };
-                }
-
-                if (EvaluateStatement(value, newLines[1], newLines[2]))
-                {
-                    newCellValue += lines[i + 1];
-                    break;
-                }
-            }
-            else if (lines[i].Contains("@else"))
-            {
-                newCellValue += lines[i + 1];
-                break;
-            }
-        }
-
-        if (!string.IsNullOrEmpty(newCellValue))
-        {
-            rowXml.Replace(extract, newCellValue);
-        }
-
-        var substXmlRow = rowXml.ToString();
-
-        if (item is null)
-        {
-            substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, static _ => string.Empty);
-        }
-        else
-        {
-            var replacements = new Dictionary<string, string>();
-            string MatchDelegate(Match x) => replacements.GetValueOrDefault(x.Groups[1].Value, "");
-
-            foreach (var prop in rowInfo.PropsMap)
-            {
-                var propInfo = prop.Value.PropertyInfo;
-                var name = isDictOrTable ? prop.Key : propInfo.Name;
-                var key = $"{rowInfo.IEnumerablePropName}.{name}";
-
-                object? cellValue;
-                if (rowInfo.IsDictionary)
-                {
-                    if (!dict!.TryGetValue(prop.Key, out cellValue))
-                        continue;
-                }
-                else if (rowInfo.IsDataTable)
-                {
-                    cellValue = dataRow![prop.Key];
-                }
-                else
-                {
-                    cellValue = propInfo.GetValue(item);
-                }
-
-                if (cellValue is null)
-                    continue;
-
-                var type = isDictOrTable
-                    ? prop.Value.UnderlyingMemberType
-                    : Nullable.GetUnderlyingType(propInfo.PropertyType) ?? propInfo.PropertyType;
-
-                var replacementValue = GetFormattedValueWithImages(propInfo, cellValue, type);
-                
-                replacements[key] = replacementValue;
-                if (cellValue is not byte[])
-                    FlattenAndFormatValues(replacements, key, cellValue, _configuration.RecursivePropertiesMaxDepth, propInfo);
-
-                rowXml.Replace($"@header{{{{{key}}}}}", replacementValue);
-
-                if (isHeaderRow && row.Value.Contains(key))
-                {
-                    currentHeader += replacementValue;
-                }
-            }
-
-            // A header that repeats the previous one is skipped before its placeholders are replaced: the row is not written, so a value that cannot be written as markup (in a comment, for instance) must not stop the fill for it.
-            if (isHeaderRow && currentHeader == prevHeader)
-            {
-                return (true, currentHeader);
-            }
-
-            substXmlRow = rowXml.ToString();
-            substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, MatchDelegate);
-            var conditionalTouchesMarkup = !string.IsNullOrEmpty(newCellValue) && extract.AsSpan().IndexOfAny('<', '>') >= 0;
-            substXmlRow = RemoveEmptyCellValues(substXmlRow, canRemoveEmptyValuesDirectly && !conditionalTouchesMarkup);
-        }
-
-        rowXml.Clear();
-        rowXml.Append(substXmlRow);
-
-        return (false, currentHeader);
-    }
-
     /// <summary>
     /// Formats the given cell value into a string representation suitable for OpenXml injection.
     /// Handles specific types like booleans, dates, enums, and numeric values.
@@ -1018,10 +454,15 @@ internal partial class OpenXmlTemplate
 
         // escaping formulas
         var tempReplacement = cellValueStr ?? "";
-        return tempReplacement.StartsWith("$=") || tempReplacement.StartsWith("=")
+        return StartsWithFormulaMarker(tempReplacement)
             ? $"&apos;{tempReplacement}"
             : tempReplacement;
     }
+
+    // "$=" or "=" at the start, as the culture-sensitive StartsWith finds them. A text that starts with a printable ASCII character other than '$' and '='
+    // cannot start with either, so the comparison, which is slow, is only made for the others.
+    private static bool StartsWithFormulaMarker(string text) =>
+        text.Length != 0 && text[0] is < ' ' or > '~' or '$' or '=' && (text.StartsWith("$=") || text.StartsWith("="));
 
     private static void MergeCells(List<XRowInfo> xRowInfos)
     {
@@ -1133,54 +574,6 @@ internal partial class OpenXmlTemplate
                 node.SetAttributeValue("r", $"{nodeLetter}{{{{$rowindex}}}}");
             }
         }
-    }
-
-    private void ProcessFormulas(StringBuilder rowXml, int rowIndex, ScopedXmlSerializer serializer)
-    {
-        // exit if no formula is found
-        if (!rowXml.ToString().Contains("$="))
-            return;
-
-        // the row is parsed in the namespaces of the worksheet: the text that is rendered does not declare them
-        var rows = ParseRows(rowXml.ToString());
-
-        var index = 1;
-        foreach (var cell in rows.Descendants(SpreadsheetNs + "c"))
-        {
-            // convert cells starting with '$=' into formulas
-            /* Target:
-                 <c r="C8" s="3">
-                    <f>SUM(C2:C7)</f>
-                </c>
-            */
-            foreach (var str in cell.Elements(SpreadsheetNs + "is"))
-            {
-                if (str.Value.StartsWith("$="))
-                {
-                    var fNode = new XElement(SpreadsheetNs + "f");
-                    fNode.SetValue(str.Value[2..]);
-                    str.AddBeforeSelf(fNode);
-                    str.Remove();
-
-                    // the cell no longer holds an inline string; keeping t="inlineStr" without the <is> tag is invalid
-                    cell.Attribute("t")?.Remove();
-
-                    // take the column from the cell's own reference — the running index is wrong for
-                    // sparse rows (cells without content are not emitted, so position != column)
-                    var rAttr = cell.Attribute("r")?.Value;
-                    var celRef = string.IsNullOrEmpty(rAttr)
-                        ? CellReferenceConverter.GetCellFromCoordinates(index, rowIndex)
-                        : rAttr;
-
-                    _calcChainCellRefs.Add(celRef);
-                }
-            }
-
-            index++;
-        }
-
-        rowXml.Clear();
-        rowXml.Append(serializer.SerializeContent(rows));
     }
 
     private static string? ConvertToDateTimeString(PropertyInfo? propInfo, object? cellValue, CultureInfo culture)

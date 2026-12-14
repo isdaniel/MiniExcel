@@ -96,6 +96,24 @@ public class TemplateCompiledRowTests
     }
 
     [Fact]
+    public void ConditionalBlockThatGoesFromOneCellToAnother_IsNotSupported()
+    {
+        // The lines of an @if block replace the block, so a block that has markup in it (it starts in a cell and ends in the next one)
+        // would change the cells of the row. The text templating that this replaced filled it with whatever the lines held, and the
+        // compiled rows say so instead.
+        using var template = NewTemplate(ws =>
+        {
+            ws.Cell("A1").Value = "@if(score >= 90)\nexcellent";
+            ws.Cell("B1").Value = "fail\n@endif";
+            ws.Cell("C1").Value = "{{items.name}}";
+        });
+
+        var items = new[] { new { name = "Jack", score = 95 } };
+        using var filled = new MemoryStream();
+        Assert.Throws<NotSupportedException>(() => _templater.FillTemplate(filled, template, new { items }));
+    }
+
+    [Fact]
     public void AProperty_IsReadOncePerItem_WhenSeveralPlaceholdersNameIt()
     {
         // Breaks if: the value of a property is read again for each placeholder that names it (or for the header and the cell).

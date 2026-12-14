@@ -127,23 +127,6 @@ internal partial class OpenXmlTemplate
     }
 
     /// <summary>
-    /// Replaces image markers embedded in a rendered row with empty cells, registering each image
-    /// against its final cell reference. Coordinates are taken from the cell reference itself, which
-    /// the surrounding code has already rewritten to the final (post collection expansion) row.
-    /// This is the text version, for the rows that are not compiled: the rows that are, know their images.
-    /// </summary>
-    private string CaptureAndClearImageMarkers(string rowXml, ScopedXmlSerializer serializer)
-    {
-        if ((_pendingImages.Count == 0 && _capturedImages.Count == 0) || !rowXml.Contains(ImageMarkerPrefix))
-            return rowXml;
-
-        // the row is parsed in the namespaces of the worksheet: the text that is rendered does not declare them
-        var rows = ParseRows(rowXml);
-        CaptureImageMarkers(rows.Elements().First(), string.Empty);
-        return serializer.SerializeContent(rows);
-    }
-
-    /// <summary>
     /// The images that the cells of a row hold, as the row is a template that is rendered once (a row that has no collection).
     /// The references of its cells still have the placeholder of the row index.
     /// </summary>

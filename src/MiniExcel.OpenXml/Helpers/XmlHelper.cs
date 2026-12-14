@@ -57,12 +57,35 @@ internal static partial class XmlHelper
     /// <summary>
     /// Encode to XML (special characteres: &apos; &quot; &gt; &lt; &amp;)
     /// </summary>
-    public static string EncodeXml(string? value) => value is null ? ""
-        : EncodeString(value)
+    public static string EncodeXml(string? value)
+    {
+        if (value is null)
+            return "";
+
+        // most values need nothing: they are returned as they are, without the regex and the builders
+        if (!NeedsEncoding(value))
+            return value;
+
+        return EncodeString(value)
             ?.Replace("&", "&amp;")
             .Replace("<", "&lt;")
             .Replace(">", "&gt;")
             .Replace("\"", "&quot;")
             .Replace("'", "&apos;")
             .ToString() ?? "";
+    }
+
+    // Whether encoding changes the value: it has a character that XML does not allow, one of the five that are escaped, or "_x", which can
+    // start "_xHHHH_" (EncodeString escapes that too).
+    private static bool NeedsEncoding(string value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c is '&' or '<' or '>' or '"' or '\'' || !XmlConvert.IsXmlChar(c) || (c == '_' && i + 1 < value.Length && value[i + 1] == 'x'))
+                return true;
+        }
+
+        return false;
+    }
 }
