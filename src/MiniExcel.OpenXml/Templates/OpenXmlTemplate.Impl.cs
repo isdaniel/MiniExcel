@@ -532,16 +532,19 @@ internal partial class OpenXmlTemplate
             }
             else
             {
+                // a row that holds formulas or images is converted first: it is the template, not the text, that knows them
+                var content = innerXml;
+                var formulas = PrepareStaticRow(row, newRowIndex, addedRowPrefix, serializer, ref content);
+
                 rowXml.Append($@" r=""{newRowIndex}"">")
-                    .Append(innerXml)
+                    .Append(content)
                     .Replace("{{$rowindex}}", newRowIndex.ToString())
                     .Replace("{{$enumrowstart}}", enumrowstart.ToString())
                     .Replace("{{$enumrowend}}", enumrowend.ToString())
                     .Append(rowEndTag);
 
-                ProcessFormulas(rowXml, newRowIndex, serializer);
-                var capturedRowXml = CaptureAndClearImageMarkers(rowXml.ToString(), _currentSheetIndex, serializer);
-                await writer.WriteRawAsync(capturedRowXml).ConfigureAwait(false);
+                RegisterFormulaCells(formulas, newRowIndex);
+                await writer.WriteRawAsync(rowXml.ToString()).ConfigureAwait(false);
 
                 //mergecells
                 if (rowInfo.RowMercells is null)
@@ -687,7 +690,7 @@ internal partial class OpenXmlTemplate
         // A row that can be compiled is rendered from its segments, the text of any other is searched for each item.
         var binding = new CollectionBinding(this, rowInfo);
         var compiledRows = canRemoveEmptyValuesDirectly && CanCompileRow(rowElement)
-            ? CompileCollectionRows(binding, rowStartTag, rowEndTag, innerXml, SerializeRowContent(notFirstRowElement, addedRowPrefix, serializer))
+            ? CompileCollectionRows(binding, rowStartTag, rowEndTag, rowElement, notFirstRowElement, innerXml, addedRowPrefix, serializer)
             : null;
         var headerSlots = compiledRows is not null && isHeaderRow ? binding.GetHeaderSlots(row.Value) : [];
 
@@ -695,7 +698,8 @@ internal partial class OpenXmlTemplate
         {
             iEnumerableIndex++;
 
-            if (compiledRows is not null)
+            var compiledRow = compiledRows is null ? null : isFirst ? compiledRows.First : compiledRows.Rest;
+            if (compiledRow is not null)
             {
                 binding.Bind(item);
                 foreach (var slot in headerSlots)
@@ -711,7 +715,7 @@ internal partial class OpenXmlTemplate
                 }
 
                 rowXml.Clear();
-                RenderRow(isFirst ? compiledRows.First : compiledRows.Rest, binding, rowXml, newRowIndex, item is null);
+                RenderRow(compiledRow, binding, rowXml, newRowIndex, item is null);
             }
             else
             {
@@ -761,8 +765,18 @@ internal partial class OpenXmlTemplate
             }
 
             // replace formulas
-            ProcessFormulas(rowXml, newRowIndex, serializer);
-            var finalXml = CaptureAndClearImageMarkers(rowXml.ToString(), _currentSheetIndex, serializer);
+            string finalXml;
+            if (compiledRow is not null)
+            {
+                RegisterFormulaCells(compiledRow.Formulas, mergeBaseRowIndex);
+                finalXml = rowXml.ToString();
+            }
+            else
+            {
+                ProcessFormulas(rowXml, newRowIndex, serializer);
+                finalXml = CaptureAndClearImageMarkers(rowXml.ToString(), serializer);
+            }
+
             await writer.WriteRawAsync(finalXml).ConfigureAwait(false);
 
             //mergecells

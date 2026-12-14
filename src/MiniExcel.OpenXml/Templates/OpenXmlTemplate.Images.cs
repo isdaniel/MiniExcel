@@ -130,27 +130,33 @@ internal partial class OpenXmlTemplate
     /// Replaces image markers embedded in a rendered row with empty cells, registering each image
     /// against its final cell reference. Coordinates are taken from the cell reference itself, which
     /// the surrounding code has already rewritten to the final (post collection expansion) row.
+    /// This is the text version, for the rows that are not compiled: the rows that are, know their images.
     /// </summary>
-    private string CaptureAndClearImageMarkers(string rowXml, int sheetIndex, ScopedXmlSerializer serializer)
+    private string CaptureAndClearImageMarkers(string rowXml, ScopedXmlSerializer serializer)
     {
         if ((_pendingImages.Count == 0 && _capturedImages.Count == 0) || !rowXml.Contains(ImageMarkerPrefix))
             return rowXml;
 
         // the row is parsed in the namespaces of the worksheet: the text that is rendered does not declare them
         var rows = ParseRows(rowXml);
-        var rowElement = rows.Elements().First();
+        CaptureImageMarkers(rows.Elements().First(), string.Empty);
+        return serializer.SerializeContent(rows);
+    }
 
-        var ht = rowElement.Attribute("ht")?.Value;
-        var rowHeightPoints = double.TryParse(ht, NumberStyles.Float, CultureInfo.InvariantCulture, out var height)
-            ? height 
-            : 0;
+    /// <summary>
+    /// The images that the cells of a row hold, as the row is a template that is rendered once (a row that has no collection).
+    /// The references of its cells still have the placeholder of the row index.
+    /// </summary>
+    private void CaptureImageMarkers(XElement rowElement, string rowIndex)
+    {
+        var rowHeightPoints = GetRowHeight(rowElement);
 
         var colElements = rowElement.Elements(SpreadsheetNs  + "c")
             .Where(c => c.HasElements && c.Value.Contains(ImageMarkerPrefix));
 
         foreach (var col in colElements)
         {
-            var cellRef = col.Attribute("r")?.Value;
+            var cellRef = col.Attribute("r")?.Value.Replace("{{$rowindex}}", rowIndex);
             if (!CellReferenceConverter.TryParseCellReference(cellRef, out var column, out var row))
                 continue; // invalid cell reference
 
@@ -158,37 +164,50 @@ internal partial class OpenXmlTemplate
             if (textElement.HasElements)
                 textElement = textElement.Elements().First();
 
-            foreach (Match match in ImageMarkerCellRegexImpl.Matches(textElement.Value))
-            {
-                var imgId = match.Groups[1].Value;
-                if (TryResolvePendingImage(imgId, out var pending))
-                {
-                    var file = new FileDto
-                    {
-                        SheetIndex = sheetIndex,
-                        RowIndex = row,
-                        CellIndex = column,
-                        Contents = pending.Bytes,
-                        Extension = pending.Extension,
-                        IsImage = true,
-        
-                        // Two images can share the same anchor cell (two placeholders in one cell, or the
-                        // same placeholder repeated), which would otherwise derive the same media part and
-                        // relationship id. The per-file suffix keeps every derived identifier unique.
-                        IdSuffix = (_files.Count + 1).ToString(CultureInfo.InvariantCulture)
-                    };
-        
-                    ApplyRowHeightSize(file, pending, rowHeightPoints);
-                    _files.Add(file);
-                    _capturedImages[imgId] = file;
-                }
-            }
+            textElement.SetValue(CaptureImages(textElement.Value, column, row, rowHeightPoints));
+        }
+    }
 
-            var newCellValue = ImageMarkerCellRegexImpl.Replace(textElement.Value, "");
-            textElement.SetValue(newCellValue.Trim());
+    private static double GetRowHeight(XElement rowElement)
+    {
+        var ht = rowElement.Attribute("ht")?.Value;
+        return double.TryParse(ht, NumberStyles.Float, CultureInfo.InvariantCulture, out var height)
+            ? height
+            : 0;
+    }
+
+    /// <summary>
+    /// Registers the images that the markers of a text stand for, anchored at the cell, and returns the text without the markers.
+    /// </summary>
+    private string CaptureImages(string text, int column, int row, double rowHeightPoints)
+    {
+        foreach (Match match in ImageMarkerCellRegexImpl.Matches(text))
+        {
+            var imgId = match.Groups[1].Value;
+            if (TryResolvePendingImage(imgId, out var pending))
+            {
+                var file = new FileDto
+                {
+                    SheetIndex = _currentSheetIndex,
+                    RowIndex = row,
+                    CellIndex = column,
+                    Contents = pending.Bytes,
+                    Extension = pending.Extension,
+                    IsImage = true,
+
+                    // Two images can share the same anchor cell (two placeholders in one cell, or the
+                    // same placeholder repeated), which would otherwise derive the same media part and
+                    // relationship id. The per-file suffix keeps every derived identifier unique.
+                    IdSuffix = (_files.Count + 1).ToString(CultureInfo.InvariantCulture)
+                };
+
+                ApplyRowHeightSize(file, pending, rowHeightPoints);
+                _files.Add(file);
+                _capturedImages[imgId] = file;
+            }
         }
 
-        return serializer.SerializeContent(rows);
+        return ImageMarkerCellRegexImpl.Replace(text, "").Trim();
     }
 
     /// <summary>

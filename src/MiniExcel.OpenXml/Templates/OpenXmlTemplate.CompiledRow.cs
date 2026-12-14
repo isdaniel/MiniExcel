@@ -21,6 +21,8 @@ internal partial class OpenXmlTemplate
         CommentEnd,     // before -->: the comment must stay valid
         CdataStart,     // a CDATA section with placeholders is written as text, so only the position is kept
         CdataEnd,       // a text that is only white space needs the section to keep it
+        ImageStart,     // at the start of the text of a cell that can hold an image
+        ImageEnd,       // the images that the text holds are anchored at the cell: Slot is the index of its column
         Conditional     // @if ... @endif: Slot is the index of the block
     }
 
@@ -46,10 +48,30 @@ internal partial class OpenXmlTemplate
         internal Segment[] Unmatched { get; } = unmatched;
     }
 
-    private sealed class CompiledRow(Segment[] segments, ConditionalBlock[] conditionals)
+    // A cell that holds a formula ("$=...") in the template: what the calculation chain needs to know of it.
+    private readonly struct FormulaCell(string? reference, int index)
+    {
+        // the reference as the template has it, with the placeholder of the row index
+        internal string? Reference { get; } = reference;
+        // the position among the cells of the row, for a cell that has no reference
+        internal int Index { get; } = index;
+    }
+
+    // The element of a cell that holds its text, which is where an image marker is looked for: Depth is the depth of its start
+    // tag in the row (2 for a child of the cell, 3 for the child of that), 0 when the cell has none.
+    private readonly struct CellText(int depth, int column)
+    {
+        internal int Depth { get; } = depth;
+        internal int Column { get; } = column;
+    }
+
+    private sealed class CompiledRow(Segment[] segments, ConditionalBlock[] conditionals, FormulaCell[] formulas, int[] imageColumns, double rowHeight)
     {
         internal Segment[] Segments { get; } = segments;
         internal ConditionalBlock[] Conditionals { get; } = conditionals;
+        internal FormulaCell[] Formulas { get; } = formulas;
+        internal int[] ImageColumns { get; } = imageColumns;
+        internal double RowHeight { get; } = rowHeight;
     }
 
     // What the placeholders of a row of a collection read: the members of the items, by the key that the placeholders use.
@@ -232,16 +254,128 @@ internal partial class OpenXmlTemplate
     }
 
     // Null when the text of the row has something that the segments cannot follow, then the text is searched for each item.
-    private static CompiledRows? CompileCollectionRows(CollectionBinding binding, string rowStartTag, string rowEndTag, string firstContent, string restContent)
+    private CompiledRows? CompileCollectionRows(CollectionBinding binding, string rowStartTag, string rowEndTag, XElement rowElement, XElement restRowElement, string firstContent, string? addedRowPrefix, ScopedXmlSerializer serializer)
     {
-        var first = RowCompiler.Compile(rowStartTag + " r=\"{{$rowindex}}\">" + firstContent + rowEndTag, binding);
-        var rest = first is null ? null : RowCompiler.Compile(rowStartTag + " r=\"{{$rowindex}}\">" + restContent + rowEndTag, binding);
+        var first = CompileCollectionRow(binding, rowStartTag, rowEndTag, rowElement, firstContent, addedRowPrefix, serializer);
+        var rest = first is null ? null : CompileCollectionRow(binding, rowStartTag, rowEndTag, restRowElement, SerializeRowContent(restRowElement, addedRowPrefix, serializer), addedRowPrefix, serializer);
         return first is null || rest is null ? null : new CompiledRows(first, rest);
+    }
+
+    private CompiledRow? CompileCollectionRow(CollectionBinding binding, string rowStartTag, string rowEndTag, XElement rowElement, string content, string? addedRowPrefix, ScopedXmlSerializer serializer)
+    {
+        // the formulas are cells of the template, not of the text that is rendered: they are converted here, once
+        var formulas = ConvertFormulaCells(content, ref rowElement);
+        if (formulas.Length != 0)
+            content = SerializeRowContent(rowElement, addedRowPrefix, serializer);
+
+        var texts = GetCellTexts(rowElement);
+        if (texts is null)
+            return null;
+
+        return RowCompiler.Compile(rowStartTag + " r=\"{{$rowindex}}\">" + content + rowEndTag, binding, formulas, texts, GetRowHeight(rowElement));
     }
 
     // The cells that the compiler follows are those of the namespace of the worksheet, as the reader of the empty values requires.
     private static bool CanCompileRow(XElement row) =>
         row.Elements().All(e => e.Name.LocalName != "c" || e.Name == SpreadsheetNs + "c");
+
+    // The text of each cell of the row, in the order of the cells. Null when a cell has a text that cannot be followed: the first
+    // element that the cell has holds more elements, and so does the first of those, where a marker or a placeholder may be.
+    private static CellText[]? GetCellTexts(XElement row)
+    {
+        var texts = new List<CellText>();
+        foreach (var cell in row.Elements(SpreadsheetNs + "c"))
+        {
+            var depth = 0;
+            if (cell.Elements().FirstOrDefault() is { } first)
+            {
+                depth = !first.HasElements ? 2 : first.Elements().First().HasElements ? -1 : 3;
+                var cellRef = cell.Attribute("r")?.Value.Replace("{{$rowindex}}", "1");
+                if (depth < 0 && (cell.Value.Contains("{{") || cell.Value.Contains(ImageMarkerPrefix)))
+                    return null;
+
+                if (!CellReferenceConverter.TryParseCellReference(cellRef, out var column, out _))
+                    depth = 0;
+
+                texts.Add(new CellText(depth, depth > 0 ? column : 0));
+                continue;
+            }
+
+            texts.Add(new CellText(0, 0));
+        }
+
+        return [.. texts];
+    }
+
+    // Turns the cells that hold "$=..." into cells that hold a formula, in a copy of the row when there are any (the text is
+    // rendered once for each item, a formula would have to be found again in it). The row becomes the copy, and the cells that
+    // were converted are returned.
+    private static FormulaCell[] ConvertFormulaCells(string content, ref XElement row)
+    {
+        if (!content.Contains("$="))
+            return [];
+
+        var copy = new XElement(row);
+        var formulas = new List<FormulaCell>();
+        var index = 1;
+        foreach (var cell in copy.Descendants(SpreadsheetNs + "c"))
+        {
+            foreach (var str in cell.Elements(SpreadsheetNs + "is"))
+            {
+                if (str.Value.StartsWith("$="))
+                {
+                    // target: <c r="C8" s="3"><f>SUM(C2:C7)</f></c>
+                    var fNode = new XElement(SpreadsheetNs + "f");
+                    fNode.SetValue(str.Value[2..]);
+                    str.AddBeforeSelf(fNode);
+                    str.Remove();
+
+                    // the cell no longer holds an inline string; keeping t="inlineStr" without the <is> tag is invalid
+                    cell.Attribute("t")?.Remove();
+                    formulas.Add(new FormulaCell(cell.Attribute("r")?.Value, index));
+                }
+            }
+
+            index++;
+        }
+
+        if (formulas.Count != 0)
+            row = copy;
+
+        return [.. formulas];
+    }
+
+    // A row without a collection is written once, so what its cells hold is done on the template before it is serialized.
+    private FormulaCell[] PrepareStaticRow(XElement row, int rowIndex, string? addedRowPrefix, ScopedXmlSerializer serializer, ref string content)
+    {
+        var prepared = row;
+        var formulas = ConvertFormulaCells(content, ref prepared);
+
+        if ((_pendingImages.Count != 0 || _capturedImages.Count != 0) && content.Contains(ImageMarkerPrefix))
+        {
+            if (ReferenceEquals(prepared, row))
+                prepared = new XElement(row);
+
+            CaptureImageMarkers(prepared, rowIndex.ToString());
+        }
+
+        if (!ReferenceEquals(prepared, row))
+            content = SerializeRowContent(prepared, addedRowPrefix, serializer);
+
+        return formulas;
+    }
+
+    private void RegisterFormulaCells(FormulaCell[] formulas, int rowIndex)
+    {
+        foreach (var formula in formulas)
+        {
+            // take the column from the cell's own reference — the running index is wrong for
+            // sparse rows (cells without content are not emitted, so position != column)
+            _calcChainCellRefs.Add(string.IsNullOrEmpty(formula.Reference)
+                ? CellReferenceConverter.GetCellFromCoordinates(formula.Index, rowIndex)
+                : formula.Reference!.Replace("{{$rowindex}}", rowIndex.ToString()));
+        }
+    }
 
     // Splits the text of a row into segments. The placeholders are found as the regex of TemplatePattern finds them, and the
     // structure of the row is followed so that what has to be decided from the output of a cell is decided here, once.
@@ -264,6 +398,19 @@ internal partial class OpenXmlTemplate
         private int _conditionalStart = -1;
         private int _conditionalEnd;
 
+        // The element of the current cell that holds its text, which is where an image can be found, and whether it is open.
+        private readonly FormulaCell[] _formulas = [];
+        private readonly CellText[] _texts = [];
+        private readonly double _rowHeight;
+        private readonly List<int> _imageColumns = [];
+        private int _cellOrdinal;
+        private CellText _cellText;
+        private bool _textSeen;
+        private bool _textOpen;
+        private bool _textHasHole;
+        private int _textSegment;
+        private int _textDepth;
+
         internal RowCompiler(string text, CollectionBinding binding, bool isFragment)
         {
             _text = text;
@@ -271,9 +418,17 @@ internal partial class OpenXmlTemplate
             _isFragment = isFragment;
         }
 
-        internal static CompiledRow? Compile(string text, CollectionBinding binding)
+        private RowCompiler(string text, CollectionBinding binding, FormulaCell[] formulas, CellText[] texts, double rowHeight)
+            : this(text, binding, isFragment: false)
         {
-            var compiler = new RowCompiler(text, binding, isFragment: false);
+            _formulas = formulas;
+            _texts = texts;
+            _rowHeight = rowHeight;
+        }
+
+        internal static CompiledRow? Compile(string text, CollectionBinding binding, FormulaCell[] formulas, CellText[] texts, double rowHeight)
+        {
+            var compiler = new RowCompiler(text, binding, formulas, texts, rowHeight);
             return compiler.Compile(out var row) ? row : null;
         }
 
@@ -287,7 +442,7 @@ internal partial class OpenXmlTemplate
                 return false;
 
             Flush(_text.Length);
-            row = new CompiledRow([.. _segments], [.. _conditionals]);
+            row = new CompiledRow([.. _segments], [.. _conditionals], _formulas, [.. _imageColumns], _rowHeight);
             return true;
         }
 
@@ -480,6 +635,12 @@ internal partial class OpenXmlTemplate
 
             if (isEndTag)
             {
+                if (_textOpen && _depth == _textDepth + 1)
+                {
+                    Flush(i);
+                    CloseText();
+                }
+
                 if (_inValue && _depth == 3 && local == "v")
                 {
                     Flush(i);
@@ -501,6 +662,9 @@ internal partial class OpenXmlTemplate
                     return false;
 
                 _cellIsString = _text.IndexOf(" t=\"" + ExcelDataTypes.CalculatedString + "\"", i, tagEnd - i, StringComparison.Ordinal) >= 0;
+                _cellText = _cellOrdinal < _texts.Length ? _texts[_cellOrdinal] : default;
+                _cellOrdinal++;
+                _textSeen = false;
             }
 
             if (_depth == 2 && local == "v" && !selfClosing && IsPlainValueTag(i, tagEnd))
@@ -519,11 +683,41 @@ internal partial class OpenXmlTemplate
                 ScanHoles(i, tagEnd + 1, allowMarkup: false);
             }
 
+            if (!selfClosing && !_textSeen && _cellText.Depth > 0 && _cellText.Depth == _depth)
+                OpenText(tagEnd);
+
             if (!selfClosing)
                 _depth++;
 
             i = tagEnd + 1;
             return true;
+        }
+
+        // The content of the element that holds the text of the cell is where an image is found, when it has a placeholder or a marker.
+        private void OpenText(int tagEnd)
+        {
+            _textSeen = true;
+            Flush(tagEnd + 1);
+            _textSegment = _segments.Count;
+            _segments.Add(new Segment(SegmentKind.ImageStart));
+            _textOpen = true;
+            _textHasHole = false;
+            _textDepth = _depth;
+        }
+
+        private void CloseText()
+        {
+            _textOpen = false;
+            if (_textHasHole)
+            {
+                _imageColumns.Add(_cellText.Column);
+                _segments.Add(new Segment(SegmentKind.ImageEnd, null, _imageColumns.Count - 1));
+            }
+            else
+            {
+                // the text is as the template has it: no image can come of it
+                _segments.RemoveAt(_textSegment);
+            }
         }
 
         // the '>' that ends the tag: the values of the attributes can hold one when they are not escaped
@@ -598,6 +792,7 @@ internal partial class OpenXmlTemplate
             if (end > _literalStart)
             {
                 var literal = _text.Substring(_literalStart, end - _literalStart);
+                _textHasHole |= _textOpen && literal.Contains(ImageMarkerPrefix);
                 _segments.Add(new Segment(SegmentKind.Literal, _escapeLiterals ? System.Security.SecurityElement.Escape(literal) : literal));
             }
 
@@ -607,6 +802,7 @@ internal partial class OpenXmlTemplate
         // start is the index of "{{" and end the index after "}}"
         private void AddHole(int start, int end)
         {
+            _textHasHole |= _textOpen;
             var key = _text.Substring(start + 2, end - 2 - (start + 2));
             if (key == "$rowindex")
             {
@@ -633,6 +829,7 @@ internal partial class OpenXmlTemplate
         private bool AddConditional()
         {
             Flush(_conditionalStart);
+            _textHasHole |= _textOpen;
 
             var extract = _text.Substring(_conditionalStart, _conditionalEnd - _conditionalStart);
             var lines = extract.Split('\n');
@@ -702,17 +899,17 @@ internal partial class OpenXmlTemplate
     // where the segments of a row that are still open began, in the output
     private struct RenderState
     {
-        internal int ValueStart, ContentStart, CommentStart, CdataStart;
+        internal int ValueStart, ContentStart, CommentStart, CdataStart, ImageStart;
         internal bool ValueIsString;
     }
 
-    private static void RenderRow(CompiledRow row, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem)
+    private void RenderRow(CompiledRow row, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem)
     {
         var state = new RenderState();
         RenderSegments(row, row.Segments, binding, output, rowIndex, isNullItem, ref state);
     }
 
-    private static void RenderSegments(CompiledRow row, Segment[] segments, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem, ref RenderState state)
+    private void RenderSegments(CompiledRow row, Segment[] segments, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem, ref RenderState state)
     {
         foreach (var segment in segments)
         {
@@ -768,6 +965,13 @@ internal partial class OpenXmlTemplate
                         output.Append("]]>");
                     }
                     break;
+                case SegmentKind.ImageStart:
+                    state.ImageStart = output.Length;
+                    break;
+                case SegmentKind.ImageEnd:
+                    if (_pendingImages.Count != 0 || _capturedImages.Count != 0)
+                        CaptureImagesOfText(output, state.ImageStart, row.ImageColumns[segment.Slot], rowIndex, row.RowHeight);
+                    break;
                 case SegmentKind.Conditional:
                     RenderConditional(row, row.Conditionals[segment.Slot], binding, output, rowIndex, isNullItem, ref state);
                     break;
@@ -776,7 +980,7 @@ internal partial class OpenXmlTemplate
     }
 
     // The first branch whose condition holds replaces the block; when none does, or the line is empty, the block stays as it is.
-    private static void RenderConditional(CompiledRow row, ConditionalBlock block, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem, ref RenderState state)
+    private void RenderConditional(CompiledRow row, ConditionalBlock block, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem, ref RenderState state)
     {
         foreach (var branch in block.Branches)
         {
@@ -793,6 +997,17 @@ internal partial class OpenXmlTemplate
         }
 
         RenderSegments(row, block.Unmatched, binding, output, rowIndex, isNullItem, ref state);
+    }
+
+    // The images that the text of a cell holds, which is what was rendered since the start of it, are anchored at the cell.
+    private void CaptureImagesOfText(StringBuilder output, int start, int column, int rowIndex, double rowHeightPoints)
+    {
+        var text = output.ToString(start, output.Length - start);
+        if (!text.Contains(ImageMarkerPrefix))
+            return;
+
+        output.Length = start;
+        output.Append(CaptureImages(text, column, rowIndex, rowHeightPoints));
     }
 
     private static bool IsBlank(StringBuilder text, int start, int length)
