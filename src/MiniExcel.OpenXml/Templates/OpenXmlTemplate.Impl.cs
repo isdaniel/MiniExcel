@@ -684,151 +684,44 @@ internal partial class OpenXmlTemplate
             }
         }
 
+        // A row that can be compiled is rendered from its segments, the text of any other is searched for each item.
+        var binding = new CollectionBinding(this, rowInfo);
+        var compiledRows = canRemoveEmptyValuesDirectly && CanCompileRow(rowElement)
+            ? CompileCollectionRows(binding, rowStartTag, rowEndTag, innerXml, SerializeRowContent(notFirstRowElement, addedRowPrefix, serializer))
+            : null;
+        var headerSlots = compiledRows is not null && isHeaderRow ? binding.GetHeaderSlots(row.Value) : [];
+
         foreach (var item in rowInfo.CellIEnumerableValues)
         {
             iEnumerableIndex++;
 
-            rowXml.Clear()
-                .Append(rowStartTag)
-                .Append($@" r=""{newRowIndex}"">")
-                .Append(innerXml)
-                .Replace("{{$rowindex}}", newRowIndex.ToString())
-                .Append(rowEndTag);
-
-            var rowXmlString = rowXml.ToString();
-            var extract = "";
-            var newCellValue = "";
-
-            var ifIndex = rowXmlString.IndexOf("@if", StringComparison.Ordinal);
-            var endifIndex = rowXmlString.IndexOf("@endif", StringComparison.Ordinal);
-
-            if (ifIndex != -1 && endifIndex != -1)
+            if (compiledRows is not null)
             {
-                extract = rowXmlString.Substring(ifIndex, endifIndex - ifIndex + 6);
-            }
-            var lines = extract.Split('\n');
-
-            var isDictOrTable = rowInfo.IsDictionary || rowInfo.IsDataTable;
-            var dict = item as IDictionary<string, object?>;
-            var dataRow = item as DataRow;
-
-            for (var i = 0; i < lines.Length; i++)
-            {
-                if (lines[i].Contains("@if") || lines[i].Contains("@elseif"))
+                binding.Bind(item);
+                foreach (var slot in headerSlots)
                 {
-                    // The line comes from the cell XML, where ">" and "<" are stored as "&gt;" and "&lt;"
-                    var newLines = System.Net.WebUtility.HtmlDecode(lines[i])
-                        .Replace("@elseif(", "")
-                        .Replace("@if(", "")
-                        .Replace(")", "")
-                        .Split(' ');
-
-                    object? value;
-                    if (rowInfo.IsDictionary)
-                    {
-                        value = dict![newLines[0]];
-                    }
-                    else if (rowInfo.IsDataTable)
-                    {
-                        value = dataRow![newLines[0]];
-                    }
-                    else
-                    {
-                        var prop = rowInfo.PropsMap[newLines[0]];
-                        value = prop.PropertyInfoOrFieldInfo switch
-                        {
-                            PropertyInfoOrFieldInfo.PropertyInfo => prop.PropertyInfo.GetValue(item),
-                            PropertyInfoOrFieldInfo.FieldInfo => prop.FieldInfo.GetValue(item),
-                            _ => string.Empty
-                        };
-                    }
-
-                    if (EvaluateStatement(value, newLines[1], newLines[2]))
-                    {
-                        newCellValue += lines[i + 1];
-                        break;
-                    }
-                }
-                else if (lines[i].Contains("@else"))
-                {
-                    newCellValue += lines[i + 1];
-                    break;
-                }
-            }
-
-            if (!string.IsNullOrEmpty(newCellValue))
-            {
-                rowXml.Replace(extract, newCellValue);
-            }
-
-            var substXmlRow = rowXml.ToString();
-
-            if (item is null)
-            {
-                substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, static _ => string.Empty);
-            }
-            else
-            {
-                var replacements = new Dictionary<string, string>();
-                string MatchDelegate(Match x) => replacements.GetValueOrDefault(x.Groups[1].Value, "");
-
-                foreach (var prop in rowInfo.PropsMap)
-                {
-                    var propInfo = prop.Value.PropertyInfo;
-                    var name = isDictOrTable ? prop.Key : propInfo.Name;
-                    var key = $"{rowInfo.IEnumerablePropName}.{name}";
-
-                    object? cellValue;
-                    if (rowInfo.IsDictionary)
-                    {
-                        if (!dict!.TryGetValue(prop.Key, out cellValue))
-                            continue;
-                    }
-                    else if (rowInfo.IsDataTable)
-                    {
-                        cellValue = dataRow![prop.Key];
-                    }
-                    else
-                    {
-                        cellValue = propInfo.GetValue(item);
-                    }
-
-                    if (cellValue is null)
-                        continue;
-
-                    var type = isDictOrTable
-                        ? prop.Value.UnderlyingMemberType
-                        : Nullable.GetUnderlyingType(propInfo.PropertyType) ?? propInfo.PropertyType;
-
-                    var replacementValue = GetFormattedValueWithImages(propInfo, cellValue, type);
-                    
-                    replacements[key] = replacementValue;
-                    if (cellValue is not byte[])
-                        FlattenAndFormatValues(replacements, key, cellValue, _configuration.RecursivePropertiesMaxDepth, propInfo);
-
-                    rowXml.Replace($"@header{{{{{key}}}}}", replacementValue);
-
-                    if (isHeaderRow && row.Value.Contains(key))
-                    {
-                        currentHeader += replacementValue;
-                    }
+                    currentHeader += binding.GetDeclared(slot);
                 }
 
-                // A header that repeats the previous one is skipped before its placeholders are replaced: the row is not written, so a value that cannot be written as markup (in a comment, for instance) must not stop the fill for it.
-                if (isHeaderRow && currentHeader == prevHeader)
+                // A header that repeats the previous one is skipped before it is rendered.
+                if (isHeaderRow && item is not null && currentHeader == prevHeader)
                 {
                     headerDiff++;
                     continue;
                 }
 
-                substXmlRow = rowXml.ToString();
-                substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, MatchDelegate);
-                var conditionalTouchesMarkup = !string.IsNullOrEmpty(newCellValue) && extract.AsSpan().IndexOfAny('<', '>') >= 0;
-                substXmlRow = RemoveEmptyCellValues(substXmlRow, canRemoveEmptyValuesDirectly && !conditionalTouchesMarkup);
+                rowXml.Clear();
+                RenderRow(isFirst ? compiledRows.First : compiledRows.Rest, binding, rowXml, newRowIndex, item is null);
             }
-
-            rowXml.Clear();
-            rowXml.Append(substXmlRow);
+            else
+            {
+                (var skipped, currentHeader) = RenderRowByText(rowXml, rowStartTag, rowEndTag, innerXml, newRowIndex, item, rowInfo, row, isHeaderRow, currentHeader, prevHeader, canRemoveEmptyValuesDirectly);
+                if (skipped)
+                {
+                    headerDiff++;
+                    continue;
+                }
+            }
 
             if (isHeaderRow)
             {
@@ -850,7 +743,11 @@ internal partial class OpenXmlTemplate
             }
             else
             {
-                innerXml = SerializeRowContent(notFirstRowElement, addedRowPrefix, serializer);
+                if (compiledRows is null)
+                {
+                    innerXml = SerializeRowContent(notFirstRowElement, addedRowPrefix, serializer);
+                }
+
                 isFirst = false;
             }
 
@@ -858,7 +755,10 @@ internal partial class OpenXmlTemplate
             newRowIndex += rowInfo.IEnumerableMercell?.Height ?? 1;
 
             // Replace {{$rowindex}} in the already-built substXmlRow
-            rowXml.Replace("{{$rowindex}}", mergeBaseRowIndex.ToString());
+            if (compiledRows is null)
+            {
+                rowXml.Replace("{{$rowindex}}", mergeBaseRowIndex.ToString());
+            }
 
             // replace formulas
             ProcessFormulas(rowXml, newRowIndex, serializer);
@@ -920,6 +820,166 @@ internal partial class OpenXmlTemplate
             PrevHeader = prevHeader,
             RowIndexDiff = rowIndexDiff,
         };
+    }
+
+    // The text of the row is searched for the placeholders of the item: what is done for a row that is not compiled.
+    // Tells whether the row is skipped because its header repeats the previous one.
+    private (bool Skipped, string CurrentHeader) RenderRowByText(
+        StringBuilder rowXml,
+        string rowStartTag,
+        string rowEndTag,
+        string innerXml,
+        int newRowIndex,
+        object? item,
+        XRowInfo rowInfo,
+        XElement row,
+        bool isHeaderRow,
+        string currentHeader,
+        string prevHeader,
+        bool canRemoveEmptyValuesDirectly)
+    {
+        rowXml.Clear()
+            .Append(rowStartTag)
+            .Append($@" r=""{newRowIndex}"">")
+            .Append(innerXml)
+            .Replace("{{$rowindex}}", newRowIndex.ToString())
+            .Append(rowEndTag);
+
+        var rowXmlString = rowXml.ToString();
+        var extract = "";
+        var newCellValue = "";
+
+        var ifIndex = rowXmlString.IndexOf("@if", StringComparison.Ordinal);
+        var endifIndex = rowXmlString.IndexOf("@endif", StringComparison.Ordinal);
+
+        if (ifIndex != -1 && endifIndex != -1)
+        {
+            extract = rowXmlString.Substring(ifIndex, endifIndex - ifIndex + 6);
+        }
+        var lines = extract.Split('\n');
+
+        var isDictOrTable = rowInfo.IsDictionary || rowInfo.IsDataTable;
+        var dict = item as IDictionary<string, object?>;
+        var dataRow = item as DataRow;
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (lines[i].Contains("@if") || lines[i].Contains("@elseif"))
+            {
+                // The line comes from the cell XML, where ">" and "<" are stored as "&gt;" and "&lt;"
+                var newLines = System.Net.WebUtility.HtmlDecode(lines[i])
+                    .Replace("@elseif(", "")
+                    .Replace("@if(", "")
+                    .Replace(")", "")
+                    .Split(' ');
+
+                object? value;
+                if (rowInfo.IsDictionary)
+                {
+                    value = dict![newLines[0]];
+                }
+                else if (rowInfo.IsDataTable)
+                {
+                    value = dataRow![newLines[0]];
+                }
+                else
+                {
+                    var prop = rowInfo.PropsMap[newLines[0]];
+                    value = prop.PropertyInfoOrFieldInfo switch
+                    {
+                        PropertyInfoOrFieldInfo.PropertyInfo => prop.PropertyInfo.GetValue(item),
+                        PropertyInfoOrFieldInfo.FieldInfo => prop.FieldInfo.GetValue(item),
+                        _ => string.Empty
+                    };
+                }
+
+                if (EvaluateStatement(value, newLines[1], newLines[2]))
+                {
+                    newCellValue += lines[i + 1];
+                    break;
+                }
+            }
+            else if (lines[i].Contains("@else"))
+            {
+                newCellValue += lines[i + 1];
+                break;
+            }
+        }
+
+        if (!string.IsNullOrEmpty(newCellValue))
+        {
+            rowXml.Replace(extract, newCellValue);
+        }
+
+        var substXmlRow = rowXml.ToString();
+
+        if (item is null)
+        {
+            substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, static _ => string.Empty);
+        }
+        else
+        {
+            var replacements = new Dictionary<string, string>();
+            string MatchDelegate(Match x) => replacements.GetValueOrDefault(x.Groups[1].Value, "");
+
+            foreach (var prop in rowInfo.PropsMap)
+            {
+                var propInfo = prop.Value.PropertyInfo;
+                var name = isDictOrTable ? prop.Key : propInfo.Name;
+                var key = $"{rowInfo.IEnumerablePropName}.{name}";
+
+                object? cellValue;
+                if (rowInfo.IsDictionary)
+                {
+                    if (!dict!.TryGetValue(prop.Key, out cellValue))
+                        continue;
+                }
+                else if (rowInfo.IsDataTable)
+                {
+                    cellValue = dataRow![prop.Key];
+                }
+                else
+                {
+                    cellValue = propInfo.GetValue(item);
+                }
+
+                if (cellValue is null)
+                    continue;
+
+                var type = isDictOrTable
+                    ? prop.Value.UnderlyingMemberType
+                    : Nullable.GetUnderlyingType(propInfo.PropertyType) ?? propInfo.PropertyType;
+
+                var replacementValue = GetFormattedValueWithImages(propInfo, cellValue, type);
+                
+                replacements[key] = replacementValue;
+                if (cellValue is not byte[])
+                    FlattenAndFormatValues(replacements, key, cellValue, _configuration.RecursivePropertiesMaxDepth, propInfo);
+
+                rowXml.Replace($"@header{{{{{key}}}}}", replacementValue);
+
+                if (isHeaderRow && row.Value.Contains(key))
+                {
+                    currentHeader += replacementValue;
+                }
+            }
+
+            // A header that repeats the previous one is skipped before its placeholders are replaced: the row is not written, so a value that cannot be written as markup (in a comment, for instance) must not stop the fill for it.
+            if (isHeaderRow && currentHeader == prevHeader)
+            {
+                return (true, currentHeader);
+            }
+
+            substXmlRow = rowXml.ToString();
+            substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, MatchDelegate);
+            var conditionalTouchesMarkup = !string.IsNullOrEmpty(newCellValue) && extract.AsSpan().IndexOfAny('<', '>') >= 0;
+            substXmlRow = RemoveEmptyCellValues(substXmlRow, canRemoveEmptyValuesDirectly && !conditionalTouchesMarkup);
+        }
+
+        rowXml.Clear();
+        rowXml.Append(substXmlRow);
+
+        return (false, currentHeader);
     }
 
     /// <summary>
