@@ -182,8 +182,7 @@ internal partial class OpenXmlTemplate
     // the scope is returned, with the nodes that were parsed as its content, so that they are in the namespaces of the worksheet
     private XElement ParseRows(string xml)
     {
-        _ = RowScope;
-        return XElement.Parse(_rowScopeStartTag + xml + _rowScopeEndTag);
+        return XElement.Parse(_rowScopeStartTag + xml + _rowScopeEndTag, LoadOptions.PreserveWhitespace);
     }
 
     private static string ReplaceCollectionPlaceholders(string rowXml, MatchEvaluator replacement)
