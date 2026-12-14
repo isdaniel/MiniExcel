@@ -253,6 +253,55 @@ internal partial class OpenXmlTemplate
         internal CompiledRow Rest { get; } = rest;
     }
 
+    // What a row of a collection is made of, for all the times that it is rendered (a group renders its rows once for each item).
+    private sealed class CollectionRowPlan(bool canRemoveEmptyValuesDirectly, XElement notFirstRow, CollectionBinding binding, CompiledRows? rows, int[] headerSlots)
+    {
+        internal bool CanRemoveEmptyValuesDirectly { get; } = canRemoveEmptyValuesDirectly;
+        internal XElement NotFirstRow { get; } = notFirstRow;
+        internal CollectionBinding Binding { get; } = binding;
+        // null when the text of the row cannot be followed: it is searched for the placeholders of each item then
+        internal CompiledRows? Rows { get; } = rows;
+        internal int[] HeaderSlots { get; } = headerSlots;
+    }
+
+    private readonly Dictionary<XRowInfo, CollectionRowPlan> _collectionRowPlans = [];
+
+    private CollectionRowPlan GetCollectionRowPlan(XRowInfo rowInfo, XElement rowElement, bool isHeaderRow, string rowStartTag, string rowEndTag, string innerXml, string? addedRowPrefix, ScopedXmlSerializer serializer)
+    {
+        if (_collectionRowPlans.TryGetValue(rowInfo, out var plan))
+            return plan;
+
+        var canRemoveEmptyValuesDirectly = CanRemoveEmptyCellValuesDirectly(rowElement);
+
+        // https://github.com/mini-software/MiniExcel/issues/771 Saving by template introduces unintended value replication in each row #771
+        var notFirstRowElement = new XElement(rowElement);
+        foreach (var cell in notFirstRowElement.Elements(SpreadsheetNs + "c"))
+        {
+            // Try <v> first (for t="n"/t="b" cells), then <is><t> (for t="inlineStr" cells)
+            if (cell.Element(SpreadsheetNs + "v") is { } vTag)
+            {
+                if (!NonTemplateRegex.IsMatch(vTag.Value))
+                    vTag.Value = string.Empty;
+            }
+            else
+            {
+                // Handle inline string cells
+                var t = cell.Element(SpreadsheetNs + "is")?.Element(SpreadsheetNs + "t");
+                if (t is not null && !NonTemplateRegex.IsMatch(t.Value))
+                    t.Value = string.Empty;
+            }
+        }
+
+        // A row that can be compiled is rendered from its segments, the text of any other is searched for each item.
+        var binding = new CollectionBinding(this, rowInfo);
+        var rows = canRemoveEmptyValuesDirectly && CanCompileRow(rowElement)
+            ? CompileCollectionRows(binding, rowStartTag, rowEndTag, rowElement, notFirstRowElement, innerXml, addedRowPrefix, serializer)
+            : null;
+        var headerSlots = rows is not null && isHeaderRow ? binding.GetHeaderSlots(rowElement.Value) : [];
+
+        return _collectionRowPlans[rowInfo] = new CollectionRowPlan(canRemoveEmptyValuesDirectly, notFirstRowElement, binding, rows, headerSlots);
+    }
+
     // Null when the text of the row has something that the segments cannot follow, then the text is searched for each item.
     private CompiledRows? CompileCollectionRows(CollectionBinding binding, string rowStartTag, string rowEndTag, XElement rowElement, XElement restRowElement, string firstContent, string? addedRowPrefix, ScopedXmlSerializer serializer)
     {

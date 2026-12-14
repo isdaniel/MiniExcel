@@ -305,6 +305,7 @@ internal partial class OpenXmlTemplate
         using var serializer = new ScopedXmlSerializer();
         var worksheetScope = CreateWorksheetScope(worksheet);
         SetRowScope(worksheetScope, sheetData, serializer);
+        _collectionRowPlans.Clear();
 
         var conditionalFormatRanges = ParseConditionalFormatRanges(worksheet).ToList();
         var newConditionalFormatRanges = new List<ConditionalFormatRange>();
@@ -666,33 +667,13 @@ internal partial class OpenXmlTemplate
         var isFirst = generateCellValuesContext.IsFirst;
         var iEnumerableIndex = generateCellValuesContext.EnumerableIndex;
         var currentHeader = generateCellValuesContext.CurrentHeader;
-        var canRemoveEmptyValuesDirectly = CanRemoveEmptyCellValuesDirectly(rowElement);
-
-        // https://github.com/mini-software/MiniExcel/issues/771 Saving by template introduces unintended value replication in each row #771
-        var notFirstRowElement = new XElement(rowElement);
-        foreach (var cell in notFirstRowElement.Elements(SpreadsheetNs + "c"))
-        {
-            // Try <v> first (for t="n"/t="b" cells), then <is><t> (for t="inlineStr" cells)
-            if (cell.Element(SpreadsheetNs + "v") is { } vTag)
-            {
-                if (!NonTemplateRegex.IsMatch(vTag.Value))
-                    vTag.Value = string.Empty;
-            }
-            else
-            {
-                // Handle inline string cells
-                var t = cell.Element(SpreadsheetNs + "is")?.Element(SpreadsheetNs + "t");
-                if (t is not null && !NonTemplateRegex.IsMatch(t.Value))
-                    t.Value = string.Empty;
-            }
-        }
-
-        // A row that can be compiled is rendered from its segments, the text of any other is searched for each item.
-        var binding = new CollectionBinding(this, rowInfo);
-        var compiledRows = canRemoveEmptyValuesDirectly && CanCompileRow(rowElement)
-            ? CompileCollectionRows(binding, rowStartTag, rowEndTag, rowElement, notFirstRowElement, innerXml, addedRowPrefix, serializer)
-            : null;
-        var headerSlots = compiledRows is not null && isHeaderRow ? binding.GetHeaderSlots(row.Value) : [];
+        // What the row is made of does not change from one round of a group to the next, so it is made once for the row.
+        var plan = GetCollectionRowPlan(rowInfo, rowElement, isHeaderRow, rowStartTag, rowEndTag, innerXml, addedRowPrefix, serializer);
+        var canRemoveEmptyValuesDirectly = plan.CanRemoveEmptyValuesDirectly;
+        var notFirstRowElement = plan.NotFirstRow;
+        var binding = plan.Binding;
+        var compiledRows = plan.Rows;
+        var headerSlots = plan.HeaderSlots;
 
         foreach (var item in rowInfo.CellIEnumerableValues)
         {
