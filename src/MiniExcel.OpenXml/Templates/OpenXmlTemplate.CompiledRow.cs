@@ -1,56 +1,11 @@
 namespace MiniExcelLib.OpenXml.Templates;
 
-// A row of a collection is compiled once into literal text and holes, and each item is rendered by appending them.
+// A row of a collection is compiled once into a tree of literal text and holes, and each item is rendered by walking it.
 // This replaces what used to run on the text of every item: the regex that replaces the placeholders, the regex that removes the
 // empty values, and a dictionary with the value of every property of the item (https://github.com/mini-software/MiniExcel/issues/1088).
 internal partial class OpenXmlTemplate
 {
     private const string HeaderMarker = "@header";
-
-    private enum SegmentKind : byte
-    {
-        Literal,
-        RowIndex,       // {{$rowindex}}
-        Member,         // {{items.Name}}: the member in Slot
-        HeaderMember,   // @header{{items.Name}}: the member in Slot, or the marker itself when it has no value
-        Nested,         // {{items.Address.City}}: Text is the key, Slot the member that it starts with
-        ValueStart,     // before <v>: Slot is 1 in a cell with t="str", 2 in a cell whose type is read from its rendered tag (CellTagEnd)
-        ValueContent,   // after the start tag of <v>
-        ValueEnd,       // after </v>: Slot is the length of the end tag; the <v> is removed when it is blank
-        CellTagStart,   // before the start tag of a cell whose tag has a placeholder
-        CellTagEnd,     // after it: the type of the cell is what the rendered tag says
-        CommentStart,   // after <!--
-        CommentEnd,     // before -->: the comment must stay valid
-        CdataStart,     // a CDATA section with placeholders is written as text, so only the position is kept
-        CdataEnd,       // a text that is only white space needs the section to keep it
-        ImageStart,     // at the start of the text of a cell that can hold an image
-        ImageEnd,       // the images that the text holds are anchored at the cell: Slot is the index of its column
-        Conditional     // @if ... @endif: Slot is the index of the block
-    }
-
-    private readonly struct Segment(SegmentKind kind, string? text = null, int slot = 0)
-    {
-        internal SegmentKind Kind { get; } = kind;
-        internal string? Text { get; } = text;
-        internal int Slot { get; } = slot;
-    }
-
-    // A line of "@if(Name > 3)", with the line that follows it; a null Condition is "@else".
-    private sealed class ConditionalBranch(string[]? condition, Segment[] segments, bool isEmpty, bool hasLine)
-    {
-        internal string[]? Condition { get; } = condition;
-        internal Segment[] Segments { get; } = segments;
-        // an empty line does not replace the block
-        internal bool IsEmpty { get; } = isEmpty;
-        // the last line of a block has no line after it: the branch that holds there fails
-        internal bool HasLine { get; } = hasLine;
-    }
-
-    private sealed class ConditionalBlock(ConditionalBranch[] branches, Segment[] unmatched)
-    {
-        internal ConditionalBranch[] Branches { get; } = branches;
-        internal Segment[] Unmatched { get; } = unmatched;
-    }
 
     // A cell that holds a formula ("$=...") in the template: what the calculation chain needs to know of it.
     private readonly struct FormulaCell(string? reference, int index)
@@ -73,13 +28,11 @@ internal partial class OpenXmlTemplate
         internal int Column { get; } = column;
     }
 
-    private sealed class CompiledRow(Segment[] segments, ConditionalBlock[] conditionals, FormulaCell[] formulas, int[] imageColumns, double rowHeight)
+    // The text of a row as a tree of nodes (OpenXmlTemplate.RowNodes.cs), and the formulas that its cells hold
+    private sealed class CompiledRow(RowNode[] nodes, FormulaCell[] formulas)
     {
-        internal Segment[] Segments { get; } = segments;
-        internal ConditionalBlock[] Conditionals { get; } = conditionals;
+        internal RowNode[] Nodes { get; } = nodes;
         internal FormulaCell[] Formulas { get; } = formulas;
-        internal int[] ImageColumns { get; } = imageColumns;
-        internal double RowHeight { get; } = rowHeight;
     }
 
     // What the placeholders of a row of a collection read: the members of the items, by the key that the placeholders use.
@@ -414,20 +367,25 @@ internal partial class OpenXmlTemplate
         }
     }
 
-    // Splits the text of a row into segments. The placeholders are found as a regex for "{{" ... "}}" with no markup in it would find them, and the
+    // Splits the text of a row into nodes. The placeholders are found as a regex for "{{" ... "}}" with no markup in it would find them, and the
     // structure of the row is followed so that what has to be decided from the output of a cell is decided here, once.
+    // The nodes are added to the list of the part that is open: a part that has nodes of its own (a value, a comment...) takes the list when it
+    // opens, and hands it to its node when it closes.
     private sealed class RowCompiler
     {
         private readonly string _text;
         private readonly CollectionBinding _binding;
-        private readonly List<Segment> _segments = [];
-        private readonly List<ConditionalBlock> _conditionals = [];
+        private List<RowNode> _nodes = [];
         private int _literalStart;
         private bool _escapeLiterals;
 
         // 1 inside the row, 2 inside a cell, 3 inside a child of a cell
         private int _depth;
-        private bool _inValue;
+
+        // the <v> that is open: the list that its node goes to, its start tag and when it is left out
+        private List<RowNode>? _valueParent;
+        private string _valueStartTag = "";
+        private ValueMode _valueMode;
 
         // the child of the row that the text is in: the shape that the DOM gives it, and where the type of the cell comes from
         private readonly ChildShape[] _shapes = [];
@@ -440,14 +398,14 @@ internal partial class OpenXmlTemplate
         private int _conditionalStart = -1;
         private int _conditionalEnd;
 
-        // The element of the current cell that holds its text, which is where an image can be found, and whether it is open.
+        // The element of the current cell that holds its text, which is where an image can be found, and whether it is open: the list that its
+        // node goes to is kept while it is.
         private readonly FormulaCell[] _formulas = [];
         private readonly double _rowHeight;
-        private readonly List<int> _imageColumns = [];
+        private List<RowNode>? _textParent;
         private bool _textSeen;
         private bool _textOpen;
         private bool _textHasHole;
-        private int _textSegment;
         private int _textDepth;
 
         private RowCompiler(string text, CollectionBinding binding)
@@ -473,16 +431,31 @@ internal partial class OpenXmlTemplate
                 throw NotWellFormed();
 
             compiler.Flush(text.Length);
-            return new CompiledRow([.. compiler._segments], [.. compiler._conditionals], formulas, [.. compiler._imageColumns], rowHeight);
+            return new CompiledRow([.. compiler._nodes], formulas);
         }
 
         // the text of a line of a block: placeholders only
-        private static Segment[] CompileFragment(string text, CollectionBinding binding)
+        private static RowNode[] CompileFragment(string text, CollectionBinding binding)
         {
             var compiler = new RowCompiler(text, binding);
             compiler.Scan();
             compiler.Flush(text.Length);
-            return [.. compiler._segments];
+            return [.. compiler._nodes];
+        }
+
+        // The nodes that are added until EndChildren are the children of the node of a part: it gets them, and the list that was open goes on.
+        private List<RowNode> BeginChildren()
+        {
+            var parent = _nodes;
+            _nodes = [];
+            return parent;
+        }
+
+        private RowNode[] EndChildren(List<RowNode> parent)
+        {
+            var children = _nodes.ToArray();
+            _nodes = parent;
+            return children;
         }
 
         private static InvalidOperationException NotWellFormed() => new("The text of the row of the template is not well formed.");
@@ -593,10 +566,11 @@ internal partial class OpenXmlTemplate
                 return;
 
             Flush(contentStart);
-            _segments.Add(new Segment(SegmentKind.CommentStart));
+            var parent = BeginChildren();
             ScanHoles(contentStart, close, allowMarkup: true);
             Flush(close);
-            _segments.Add(new Segment(SegmentKind.CommentEnd));
+            var text = EndChildren(parent);
+            _nodes.Add(new CommentNode(text));
         }
 
         // A section with placeholders other than the row index is written as text: its placeholders hold escaped values.
@@ -609,14 +583,16 @@ internal partial class OpenXmlTemplate
                 return;
             }
 
+            // the node has the text only: the section is put back around it when the text is white space
             Flush(start);
-            _segments.Add(new Segment(SegmentKind.CdataStart));
             _literalStart = contentStart;
             _escapeLiterals = true;
+            var parent = BeginChildren();
             ScanHoles(contentStart, close, allowMarkup: true);
             Flush(close);
+            var text = EndChildren(parent);
             _escapeLiterals = false;
-            _segments.Add(new Segment(SegmentKind.CdataEnd));
+            _nodes.Add(new CdataNode(text));
             _literalStart = close + 3;
         }
 
@@ -675,19 +651,17 @@ internal partial class OpenXmlTemplate
             if (valueIndex >= 0 && valueIndex < _cell.IsValue.Length && _cell.IsValue[valueIndex] && !selfClosing && IsPlainValueTag(i, tagEnd) && !HasHole(i, tagEnd))
             {
                 Flush(i);
-                _segments.Add(new Segment(SegmentKind.ValueStart, null, _cellTypeIsRendered ? 2 : _cellIsString ? 1 : 0));
-                Flush(tagEnd + 1);
-                _segments.Add(new Segment(SegmentKind.ValueContent));
-                _inValue = true;
+                OpenValue(i, tagEnd);
             }
             else if (_depth == 1 && _cell.IsCell && HasHoleOtherThanRowIndex(i, tagEnd))
             {
                 // the type of the cell can come of a placeholder, so it is read from the tag as it is rendered
                 Flush(i);
-                _segments.Add(new Segment(SegmentKind.CellTagStart));
+                var parent = BeginChildren();
                 ScanHoles(i, tagEnd + 1, allowMarkup: false);
                 Flush(tagEnd + 1);
-                _segments.Add(new Segment(SegmentKind.CellTagEnd));
+                var tag = EndChildren(parent);
+                _nodes.Add(new CellTagNode(tag));
                 _cellTypeIsRendered = true;
             }
             else
@@ -712,14 +686,8 @@ internal partial class OpenXmlTemplate
                 CloseText();
             }
 
-            if (_inValue && _depth == 3)
-            {
-                Flush(start);
-                _segments.Add(new Segment(SegmentKind.Literal, _text.Substring(start, tagEnd + 1 - start)));
-                _segments.Add(new Segment(SegmentKind.ValueEnd, null, tagEnd + 1 - start));
-                _literalStart = tagEnd + 1;
-                _inValue = false;
-            }
+            if (_valueParent is not null && _depth == 3)
+                CloseValue(start, tagEnd);
 
             _depth--;
         }
@@ -742,13 +710,30 @@ internal partial class OpenXmlTemplate
         private bool HasHoleOtherThanRowIndex(int start, int tagEnd) =>
             _text.Substring(start, tagEnd + 1 - start).Replace("{{$rowindex}}", string.Empty).Contains("{{");
 
+        // The start tag of a <v> that holds nothing but its value: the node has the tag, what the value holds is its children, and the end tag.
+        private void OpenValue(int start, int tagEnd)
+        {
+            _valueStartTag = _text.Substring(start, tagEnd + 1 - start);
+            _valueMode = _cellTypeIsRendered ? ValueMode.ByRenderedCellTag : _cellIsString ? ValueMode.OnlyEmptyIsNothing : ValueMode.WhiteSpaceIsNothing;
+            _valueParent = BeginChildren();
+            _literalStart = tagEnd + 1;
+        }
+
+        private void CloseValue(int start, int tagEnd)
+        {
+            Flush(start);
+            var content = EndChildren(_valueParent!);
+            _nodes.Add(new ValueNode(_valueStartTag, content, _text.Substring(start, tagEnd + 1 - start), _valueMode));
+            _valueParent = null;
+            _literalStart = tagEnd + 1;
+        }
+
         // The content of the element that holds the text of the cell is where an image is found, when it has a placeholder or a marker.
         private void OpenText(int tagEnd)
         {
             _textSeen = true;
             Flush(tagEnd + 1);
-            _textSegment = _segments.Count;
-            _segments.Add(new Segment(SegmentKind.ImageStart));
+            _textParent = BeginChildren();
             _textOpen = true;
             _textHasHole = false;
             _textDepth = _depth;
@@ -757,16 +742,14 @@ internal partial class OpenXmlTemplate
         private void CloseText()
         {
             _textOpen = false;
+            var text = EndChildren(_textParent!);
+            _textParent = null;
+
             if (_textHasHole)
-            {
-                _imageColumns.Add(_cell.Column);
-                _segments.Add(new Segment(SegmentKind.ImageEnd, null, _imageColumns.Count - 1));
-            }
+                _nodes.Add(new ImageNode(text, _cell.Column, _rowHeight));
             else
-            {
                 // the text is as the template has it: no image can come of it
-                _segments.RemoveAt(_textSegment);
-            }
+                _nodes.AddRange(text);
         }
 
         // the '>' that ends the tag: the values of the attributes can hold one when they are not escaped
@@ -832,7 +815,7 @@ internal partial class OpenXmlTemplate
             {
                 var literal = _text.Substring(_literalStart, end - _literalStart);
                 _textHasHole |= _textOpen && literal.Contains(ImageMarkerPrefix);
-                _segments.Add(new Segment(SegmentKind.Literal, _escapeLiterals ? System.Security.SecurityElement.Escape(literal) : literal));
+                _nodes.Add(new LiteralNode(_escapeLiterals ? System.Security.SecurityElement.Escape(literal) : literal));
             }
 
             _literalStart = Math.Max(_literalStart, end);
@@ -846,20 +829,20 @@ internal partial class OpenXmlTemplate
             if (key == "$rowindex")
             {
                 Flush(start);
-                _segments.Add(new Segment(SegmentKind.RowIndex));
+                _nodes.Add(new RowIndexNode());
             }
-            else if (_binding.TryGetSlot(key, out var slot))
+            else if (_binding.TryGetSlot(key, out var member))
             {
                 var header = start - _literalStart >= HeaderMarker.Length && string.CompareOrdinal(_text, start - HeaderMarker.Length, HeaderMarker, 0, HeaderMarker.Length) == 0;
                 Flush(header ? start - HeaderMarker.Length : start);
-                _segments.Add(new Segment(header ? SegmentKind.HeaderMember : SegmentKind.Member, null, slot));
+                _nodes.Add(header ? new HeaderMemberNode(member) : new MemberNode(member));
             }
             else
             {
                 Flush(start);
                 // a placeholder that nothing in the item answers to is left out
-                if (_binding.TryGetNestedSlot(key, out slot))
-                    _segments.Add(new Segment(SegmentKind.Nested, key, slot));
+                if (_binding.TryGetNestedSlot(key, out member))
+                    _nodes.Add(new NestedNode(member, key));
             }
 
             _literalStart = end;
@@ -894,8 +877,7 @@ internal partial class OpenXmlTemplate
                 }
             }
 
-            _conditionals.Add(new ConditionalBlock([.. branches], CompileFragment(extract, _binding)));
-            _segments.Add(new Segment(SegmentKind.Conditional, null, _conditionals.Count - 1));
+            _nodes.Add(new ConditionalNode([.. branches], CompileFragment(extract, _binding)));
         }
 
         // the line that follows the condition is what replaces the block; the last line of a block has none, which fails when its branch holds
@@ -928,153 +910,6 @@ internal partial class OpenXmlTemplate
             {
                 return false;
             }
-        }
-
-        return false;
-    }
-
-
-    // where the segments of a row that are still open began, in the output
-    private struct RenderState
-    {
-        internal int ValueStart, ContentStart, CommentStart, CdataStart, ImageStart, CellTagStart;
-        internal bool ValueIsString, CellIsString;
-    }
-
-    private void RenderRow(CompiledRow row, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem)
-    {
-        var state = new RenderState();
-        RenderSegments(row, row.Segments, binding, output, rowIndex, isNullItem, ref state);
-    }
-
-    private void RenderSegments(CompiledRow row, Segment[] segments, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem, ref RenderState state)
-    {
-        foreach (var segment in segments)
-        {
-            switch (segment.Kind)
-            {
-                case SegmentKind.Literal:
-                    output.Append(segment.Text);
-                    break;
-                case SegmentKind.RowIndex:
-                    output.Append(rowIndex);
-                    break;
-                case SegmentKind.Member:
-                    output.Append(binding.GetHole(segment.Slot));
-                    break;
-                case SegmentKind.HeaderMember:
-                    output.Append(binding.GetDeclared(segment.Slot) ?? HeaderMarker);
-                    break;
-                case SegmentKind.Nested:
-                    output.Append(binding.GetNested(segment.Slot, segment.Text!));
-                    break;
-                case SegmentKind.ValueStart:
-                    state.ValueStart = output.Length;
-                    state.ValueIsString = segment.Slot == 1 || (segment.Slot == 2 && state.CellIsString);
-                    break;
-                case SegmentKind.CellTagStart:
-                    state.CellTagStart = output.Length;
-                    break;
-                case SegmentKind.CellTagEnd:
-                    state.CellIsString = output.ToString(state.CellTagStart, output.Length - state.CellTagStart).Contains(" t=\"" + ExcelDataTypes.CalculatedString + "\"");
-                    break;
-                case SegmentKind.ValueContent:
-                    state.ContentStart = output.Length;
-                    break;
-                case SegmentKind.ValueEnd:
-                    // The value of a cell that holds nothing is left out; the value of a string keeps the white space that it has.
-                    // A null item has nothing to leave out: its placeholders are replaced by empty text only.
-                    if (!isNullItem)
-                    {
-                        var length = output.Length - segment.Slot - state.ContentStart;
-                        if (state.ValueIsString ? length == 0 : IsBlank(output, state.ContentStart, length))
-                            output.Length = state.ValueStart;
-                    }
-                    break;
-                case SegmentKind.CommentStart:
-                    state.CommentStart = output.Length;
-                    break;
-                case SegmentKind.CommentEnd:
-                    if (HasInvalidCommentText(output, state.CommentStart))
-                        throw new XmlException("A template replacement produced an invalid XML comment.");
-                    break;
-                case SegmentKind.CdataStart:
-                    state.CdataStart = output.Length;
-                    break;
-                case SegmentKind.CdataEnd:
-                    // Readers that skip whitespace would lose a whitespace-only value outside CDATA.
-                    if (output.Length > state.CdataStart && IsBlank(output, state.CdataStart, output.Length - state.CdataStart))
-                    {
-                        output.Insert(state.CdataStart, "<![CDATA[");
-                        output.Append("]]>");
-                    }
-                    break;
-                case SegmentKind.ImageStart:
-                    state.ImageStart = output.Length;
-                    break;
-                case SegmentKind.ImageEnd:
-                    if (_pendingImages.Count != 0 || _capturedImages.Count != 0)
-                        CaptureImagesOfText(output, state.ImageStart, row.ImageColumns[segment.Slot], rowIndex, row.RowHeight);
-                    break;
-                case SegmentKind.Conditional:
-                    RenderConditional(row, row.Conditionals[segment.Slot], binding, output, rowIndex, isNullItem, ref state);
-                    break;
-            }
-        }
-    }
-
-    // The first branch whose condition holds replaces the block; when none does, or the line is empty, the block stays as it is.
-    private void RenderConditional(CompiledRow row, ConditionalBlock block, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem, ref RenderState state)
-    {
-        foreach (var branch in block.Branches)
-        {
-            if (branch.Condition is { } condition && !EvaluateStatement(binding.GetConditionValue(condition[0]), condition[1], condition[2]))
-                continue;
-
-            if (!branch.IsEmpty)
-            {
-                if (!branch.HasLine)
-                    throw new IndexOutOfRangeException("The last line of an @if block has no line after it.");
-
-                RenderSegments(row, branch.Segments, binding, output, rowIndex, isNullItem, ref state);
-                return;
-            }
-
-            break;
-        }
-
-        RenderSegments(row, block.Unmatched, binding, output, rowIndex, isNullItem, ref state);
-    }
-
-    // The images that the text of a cell holds, which is what was rendered since the start of it, are anchored at the cell.
-    private void CaptureImagesOfText(StringBuilder output, int start, int column, int rowIndex, double rowHeightPoints)
-    {
-        var text = output.ToString(start, output.Length - start);
-        if (!text.Contains(ImageMarkerPrefix))
-            return;
-
-        output.Length = start;
-        output.Append(CaptureImages(text, column, rowIndex, rowHeightPoints));
-    }
-
-    private static bool IsBlank(StringBuilder text, int start, int length)
-    {
-        for (var i = start; i < start + length; i++)
-        {
-            if (!char.IsWhiteSpace(text[i]))
-                return false;
-        }
-
-        return true;
-    }
-
-    // a comment cannot hold "--" or end with "-"
-    private static bool HasInvalidCommentText(StringBuilder text, int start)
-    {
-        for (var i = start; i < text.Length; i++)
-        {
-            if (text[i] == '-' && (i + 1 == text.Length || text[i + 1] == '-'))
-                return true;
         }
 
         return false;
