@@ -941,13 +941,13 @@ internal partial class OpenXmlTemplate
         internal bool ValueIsString, CellIsString;
     }
 
-    private void RenderRow(CompiledRow row, CollectionBinding binding, RowBuffer output, int rowIndex, bool isNullItem)
+    private void RenderRow(CompiledRow row, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem)
     {
         var state = new RenderState();
         RenderSegments(row, row.Segments, binding, output, rowIndex, isNullItem, ref state);
     }
 
-    private void RenderSegments(CompiledRow row, Segment[] segments, CollectionBinding binding, RowBuffer output, int rowIndex, bool isNullItem, ref RenderState state)
+    private void RenderSegments(CompiledRow row, Segment[] segments, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem, ref RenderState state)
     {
         foreach (var segment in segments)
         {
@@ -1024,7 +1024,7 @@ internal partial class OpenXmlTemplate
     }
 
     // The first branch whose condition holds replaces the block; when none does, or the line is empty, the block stays as it is.
-    private void RenderConditional(CompiledRow row, ConditionalBlock block, CollectionBinding binding, RowBuffer output, int rowIndex, bool isNullItem, ref RenderState state)
+    private void RenderConditional(CompiledRow row, ConditionalBlock block, CollectionBinding binding, StringBuilder output, int rowIndex, bool isNullItem, ref RenderState state)
     {
         foreach (var branch in block.Branches)
         {
@@ -1047,7 +1047,7 @@ internal partial class OpenXmlTemplate
     }
 
     // The images that the text of a cell holds, which is what was rendered since the start of it, are anchored at the cell.
-    private void CaptureImagesOfText(RowBuffer output, int start, int column, int rowIndex, double rowHeightPoints)
+    private void CaptureImagesOfText(StringBuilder output, int start, int column, int rowIndex, double rowHeightPoints)
     {
         var text = output.ToString(start, output.Length - start);
         if (!text.Contains(ImageMarkerPrefix))
@@ -1057,7 +1057,7 @@ internal partial class OpenXmlTemplate
         output.Append(CaptureImages(text, column, rowIndex, rowHeightPoints));
     }
 
-    private static bool IsBlank(RowBuffer text, int start, int length)
+    private static bool IsBlank(StringBuilder text, int start, int length)
     {
         for (var i = start; i < start + length; i++)
         {
@@ -1069,7 +1069,7 @@ internal partial class OpenXmlTemplate
     }
 
     // a comment cannot hold "--" or end with "-"
-    private static bool HasInvalidCommentText(RowBuffer text, int start)
+    private static bool HasInvalidCommentText(StringBuilder text, int start)
     {
         for (var i = start; i < text.Length; i++)
         {

@@ -284,6 +284,7 @@ internal partial class OpenXmlTemplate
         string? addedRowPrefix,
         XmlWriter writer,
         ScopedXmlSerializer serializer,
+        StringBuilder rowXml,
         int mergeRowCount,
         bool isHeaderRow, 
         XRowInfo rowInfo, 
@@ -304,7 +305,6 @@ internal partial class OpenXmlTemplate
         // What the row is made of does not change from one round of a group to the next, so it is made once for the row.
         var plan = GetCollectionRowPlan(rowInfo, rowElement, isHeaderRow, rowStartTag, rowEndTag, innerXml, addedRowPrefix, serializer);
         var binding = plan.Binding;
-        var rowXml = _rowBuffer;
 
         foreach (var item in rowInfo.CellIEnumerableValues)
         {
@@ -324,7 +324,7 @@ internal partial class OpenXmlTemplate
                 continue;
             }
 
-            rowXml.Length = 0;
+            rowXml.Clear();
             RenderRow(compiledRow, binding, rowXml, newRowIndex, item is null);
 
             if (isHeaderRow)
@@ -354,7 +354,7 @@ internal partial class OpenXmlTemplate
             newRowIndex += rowInfo.IEnumerableMercell?.Height ?? 1;
 
             RegisterFormulaCells(compiledRow.Formulas, mergeBaseRowIndex);
-            await writer.WriteRawAsync(rowXml.Chars, 0, rowXml.Length).ConfigureAwait(false);
+            await writer.WriteRawAsync(rowXml.ToString()).ConfigureAwait(false);
 
             //mergecells
             if (rowInfo.RowMercells is null)

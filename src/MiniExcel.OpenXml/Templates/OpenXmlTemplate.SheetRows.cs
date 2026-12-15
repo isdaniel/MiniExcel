@@ -349,7 +349,8 @@ internal partial class OpenXmlTemplate
             RowIndexDiff = state.RowIndexDiff,
         };
 
-        generateCellValuesContext = await GenerateCellValuesAsync(generateCellValuesContext, row.EndTag, row.AddedPrefix, writer, serializer, state.MergeRowCount, row.IsHeader, row.Info, row.Element, row.GroupingRowDiff, row.Content, row.StartTag, row.Element, cancellationToken).ConfigureAwait(false);
+        var rowXml = new StringBuilder(row.StartTag);
+        generateCellValuesContext = await GenerateCellValuesAsync(generateCellValuesContext, row.EndTag, row.AddedPrefix, writer, serializer, rowXml, state.MergeRowCount, row.IsHeader, row.Info, row.Element, row.GroupingRowDiff, row.Content, row.StartTag, row.Element, cancellationToken).ConfigureAwait(false);
 
         state.RowIndexDiff = generateCellValuesContext.RowIndexDiff;
         state.HeaderDiff = generateCellValuesContext.HeaderDiff;
