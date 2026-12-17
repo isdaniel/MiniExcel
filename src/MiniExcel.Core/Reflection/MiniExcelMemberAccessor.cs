@@ -1,9 +1,15 @@
+using System.Collections.Concurrent;
 using MiniExcelLib.Core.Exceptions;
 
 namespace MiniExcelLib.Core.Reflection;
 
 public class MiniExcelMemberAccessor
 {
+    // Building an accessor compiles two expression trees (getter and setter) and the result never changes, so one is shared per member. Only the accessor is cached. MiniExcelColumnMapping must not be: SortMappings assigns ExcelColumnIndex on it and the DynamicColumns of the configuration override what the attributes say.
+    // The accessors are kept per type, not per MemberInfo. Reflection holds the MemberInfo objects of a type only weakly, so a table keyed by MemberInfo loses an entry at a collection as soon as nothing else refers to the member, and the next call compiles everything again. Expression.Property keeps its property alive only in a small shared cache that other expression trees push it out of, and Expression.Field not at all, so that cannot be relied on. The dictionary below holds the members strongly, which is also what makes reflection return the same MemberInfo objects for as long as the type is loaded.
+    // The table holds the type weakly, so a row type from a collectible assembly can still be unloaded and takes its accessors with it. It must be the type the member was reflected from (ReflectedType), because that is the type the MemberInfo refers to: for an inherited member the declaring type may stay loaded and would pin a collectible derived type.
+    private static readonly ConditionalWeakTable<Type, ConcurrentDictionary<MemberInfo, MiniExcelMemberAccessor>> Accessors = new();
+
     private readonly MemberGetter? _getter;
     private readonly MemberSetter? _setter;
 
@@ -40,6 +46,13 @@ public class MiniExcelMemberAccessor
             CanWrite = true;
             _setter = new MemberSetter(member);
         }
+    }
+
+    // A constructor that throws adds nothing, so an unmappable member keeps failing on every call.
+    internal static MiniExcelMemberAccessor GetOrCreate(MemberInfo member)
+    {
+        var accessorsOfType = Accessors.GetValue(member.ReflectedType ?? member.DeclaringType!, static _ => new());
+        return accessorsOfType.GetOrAdd(member, static m => new MiniExcelMemberAccessor(m));
     }
 
     public string Name { get; private set; }
