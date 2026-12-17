@@ -130,12 +130,12 @@ internal static class ColumnMappingsProvider
                 return null;
                 
             int? excelColumnIndex = excelColumn?.Index > -1 ? excelColumn.Index : null;
-            var accessor = new MiniExcelMemberAccessor(m);
-            
+            var accessor = MiniExcelMemberAccessor.GetOrCreate(m);
+
             //TODO: or dynamic configuration
             return new MiniExcelColumnMapping
             {
-                MemberAccessor = new MiniExcelMemberAccessor(m),
+                MemberAccessor = accessor,
                 ExcludeNullableType = accessor.Type,
                 Nullable = accessor.IsNullable,
                 ExcelColumnAliases = excelColumnName?.Aliases ?? excelColumn?.Aliases ?? [],
