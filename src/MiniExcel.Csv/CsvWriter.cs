@@ -4,7 +4,7 @@ using IMiniExcelWriter = MiniExcelLib.Core.Abstractions.IMiniExcelWriter;
 
 namespace MiniExcelLib.Csv;
 
-internal sealed partial class CsvWriter : IMiniExcelWriter, IDisposable
+internal sealed partial class CsvWriter : IMiniExcelWriter, IDisposable, IAsyncDisposable
 {
     private readonly StreamWriter _writer;
     private readonly CsvConfiguration _configuration;
@@ -208,6 +208,21 @@ internal sealed partial class CsvWriter : IMiniExcelWriter, IDisposable
         if (!_disposed)
         {
             _writer.Dispose();
+            _disposed = true;
+        }
+    }
+
+    // StreamWriter.Dispose flushes the underlying stream synchronously, which streams that only allow
+    // asynchronous I/O (e.g. an ASP.NET Core response body) reject, so the async paths dispose it asynchronously.
+    public async ValueTask DisposeAsync()
+    {
+        if (!_disposed)
+        {
+            if (_writer is IAsyncDisposable asyncDisposable)
+                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+            else
+                _writer.Dispose();
+
             _disposed = true;
         }
     }

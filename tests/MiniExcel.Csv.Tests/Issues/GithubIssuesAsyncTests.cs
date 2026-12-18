@@ -234,4 +234,63 @@ public class GithubIssuesAsyncTests
             Assert.Equal(expected, await File.ReadAllTextAsync(path.ToString()));
         }
     }
+
+    /// <summary>
+    /// https://github.com/mini-software/Luovell/issues/1099
+    /// ExportAsync must not flush the target stream synchronously when it disposes its writer.
+    /// </summary>
+    [Fact]
+    public async Task Issue1099()
+    {
+        using var stream = new AsyncOnlyStream();
+        var rows = await _csvExporter.ExportAsync(stream, GetRowsAsync());
+
+        Assert.Equal(3, rows);
+        Assert.Equal("Id,Name\r\n0,Row0\r\n1,Row1\r\n2,Row2\r\n", Encoding.UTF8.GetString(stream.ToArray()).TrimStart('\uFEFF'));
+
+        stream.SetLength(0);
+        var appended = await _csvExporter.AppendAsync(stream, new[] { new { Id = 3, Name = "Row3" } });
+        Assert.Equal(1, appended);
+
+        static async IAsyncEnumerable<Issue1099Row> GetRowsAsync()
+        {
+            await Task.Yield();
+            for (var i = 0; i < 3; i++)
+                yield return new Issue1099Row { Id = i, Name = $"Row{i}" };
+        }
+    }
+
+    private sealed class Issue1099Row
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+    }
+
+    /// <summary>
+    /// Mimics a Kestrel response body with AllowSynchronousIO = false: only asynchronous writes and flushes are allowed.
+    /// </summary>
+    private sealed class AsyncOnlyStream : Stream
+    {
+        private readonly MemoryStream _inner = new();
+
+        public byte[] ToArray() => _inner.ToArray();
+
+        public override bool CanRead => false;
+        public override bool CanSeek => true;
+        public override bool CanWrite => true;
+        public override long Length => _inner.Length;
+        public override long Position { get => _inner.Position; set => _inner.Position = value; }
+
+        public override void Flush() => throw new InvalidOperationException("Synchronous operations are disallowed.");
+        public override void Write(byte[] buffer, int offset, int count) => throw new InvalidOperationException("Synchronous operations are disallowed.");
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => _inner.WriteAsync(buffer, offset, count, cancellationToken);
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+            => _inner.WriteAsync(buffer, cancellationToken);
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => _inner.Seek(offset, origin);
+        public override void SetLength(long value) => _inner.SetLength(value);
+    }
 }
