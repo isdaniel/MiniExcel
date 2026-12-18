@@ -40,9 +40,9 @@ internal partial class OpenXmlTemplate
     {
         private struct SlotState
         {
-            internal int RawStamp, DeclaredStamp, HoleStamp, NestedStamp;
+            internal int RawStamp, DeclaredStamp, ValueStamp, NestedStamp;
             internal object? Raw;
-            internal string? Declared, Hole;
+            internal string? Declared, Value;
             internal Dictionary<string, string>? Nested;
         }
 
@@ -71,9 +71,6 @@ internal partial class OpenXmlTemplate
                 _slotByKey[_keys[i]] = i;
             }
         }
-
-        internal int Count => _members.Length;
-        internal string Key(int slot) => _keys[slot];
 
         // The members that a header is made of: those whose placeholders the text of the row has (as the keys appear in it).
         internal int[] GetHeaderSlots(string rowText)
@@ -171,19 +168,19 @@ internal partial class OpenXmlTemplate
         }
 
         // The value of {{items.Name}}: formatted for the type that the value has, which can differ from the declared one (object).
-        internal string? GetHole(int slot)
+        internal string? GetValue(int slot)
         {
             if (GetRaw(slot) is not { } raw)
                 return null;
 
             ref var state = ref _slots[slot];
-            if (state.HoleStamp == _stamp)
-                return state.Hole;
+            if (state.ValueStamp == _stamp)
+                return state.Value;
 
             var member = _members[slot].Value;
             var type = raw.GetType();
-            state.HoleStamp = _stamp;
-            return state.Hole = raw is byte[] || type == member.UnderlyingMemberType
+            state.ValueStamp = _stamp;
+            return state.Value = raw is byte[] || type == member.UnderlyingMemberType
                 ? GetDeclared(slot)
                 : _template.GetFormattedValueWithImages(member.PropertyInfo, raw, type);
         }
@@ -215,9 +212,8 @@ internal partial class OpenXmlTemplate
     }
 
     // What a row of a collection is made of, for all the times that it is rendered (a group renders its rows once for each item).
-    private sealed class CollectionRowPlan(XElement notFirstRow, CollectionBinding binding, CompiledRows rows, int[] headerSlots)
+    private sealed class CollectionRowPlan(CollectionBinding binding, CompiledRows rows, int[] headerSlots)
     {
-        internal XElement NotFirstRow { get; } = notFirstRow;
         internal CollectionBinding Binding { get; } = binding;
         internal CompiledRows Rows { get; } = rows;
         internal int[] HeaderSlots { get; } = headerSlots;
@@ -255,7 +251,7 @@ internal partial class OpenXmlTemplate
             CompileCollectionRow(binding, rowStartTag, rowEndTag, notFirstRowElement, SerializeRowContent(notFirstRowElement, addedRowPrefix, serializer), addedRowPrefix, serializer));
         var headerSlots = isHeaderRow ? binding.GetHeaderSlots(rowElement.Value) : [];
 
-        return _collectionRowPlans[rowInfo] = new CollectionRowPlan(notFirstRowElement, binding, rows, headerSlots);
+        return _collectionRowPlans[rowInfo] = new CollectionRowPlan(binding, rows, headerSlots);
     }
 
     private CompiledRow CompileCollectionRow(CollectionBinding binding, string rowStartTag, string rowEndTag, XElement rowElement, string content, string? addedRowPrefix, ScopedXmlSerializer serializer)
@@ -385,7 +381,7 @@ internal partial class OpenXmlTemplate
         // the <v> that is open: the list that its node goes to, its start tag and when it is left out
         private List<RowNode>? _valueParent;
         private string _valueStartTag = "";
-        private ValueMode _valueMode;
+        private CellValueMode _valueMode;
 
         // the child of the row that the text is in: the shape that the DOM gives it, and where the type of the cell comes from
         private readonly ChildShape[] _shapes = [];
@@ -398,10 +394,10 @@ internal partial class OpenXmlTemplate
         private int _conditionalStart = -1;
         private int _conditionalEnd;
 
+        private readonly double _rowHeight;
+
         // The element of the current cell that holds its text, which is where an image can be found, and whether it is open: the list that its
         // node goes to is kept while it is.
-        private readonly FormulaCell[] _formulas = [];
-        private readonly double _rowHeight;
         private List<RowNode>? _textParent;
         private bool _textSeen;
         private bool _textOpen;
@@ -414,17 +410,16 @@ internal partial class OpenXmlTemplate
             _binding = binding;
         }
 
-        private RowCompiler(string text, CollectionBinding binding, FormulaCell[] formulas, ChildShape[] shapes, double rowHeight)
+        private RowCompiler(string text, CollectionBinding binding, ChildShape[] shapes, double rowHeight)
             : this(text, binding)
         {
-            _formulas = formulas;
             _shapes = shapes;
             _rowHeight = rowHeight;
         }
 
         internal static CompiledRow Compile(string text, CollectionBinding binding, FormulaCell[] formulas, ChildShape[] shapes, double rowHeight)
         {
-            var compiler = new RowCompiler(text, binding, formulas, shapes, rowHeight);
+            var compiler = new RowCompiler(text, binding, shapes, rowHeight);
             compiler.FindConditional();
             compiler.Scan();
             if (compiler._depth != 0)
@@ -570,7 +565,7 @@ internal partial class OpenXmlTemplate
             ScanHoles(contentStart, close, allowMarkup: true);
             Flush(close);
             var text = EndChildren(parent);
-            _nodes.Add(new CommentNode(text));
+            _nodes.Add(new XmlCommentNode(text));
         }
 
         // A section with placeholders other than the row index is written as text: its placeholders hold escaped values.
@@ -714,7 +709,7 @@ internal partial class OpenXmlTemplate
         private void OpenValue(int start, int tagEnd)
         {
             _valueStartTag = _text.Substring(start, tagEnd + 1 - start);
-            _valueMode = _cellTypeIsRendered ? ValueMode.ByRenderedCellTag : _cellIsString ? ValueMode.OnlyEmptyIsNothing : ValueMode.WhiteSpaceIsNothing;
+            _valueMode = _cellTypeIsRendered ? CellValueMode.ByRenderedCellTag : _cellIsString ? CellValueMode.OnlyEmptyIsNothing : CellValueMode.WhiteSpaceIsNothing;
             _valueParent = BeginChildren();
             _literalStart = tagEnd + 1;
         }
@@ -723,7 +718,7 @@ internal partial class OpenXmlTemplate
         {
             Flush(start);
             var content = EndChildren(_valueParent!);
-            _nodes.Add(new ValueNode(_valueStartTag, content, _text.Substring(start, tagEnd + 1 - start), _valueMode));
+            _nodes.Add(new CellValueNode(_valueStartTag, content, _text.Substring(start, tagEnd + 1 - start), _valueMode));
             _valueParent = null;
             _literalStart = tagEnd + 1;
         }
@@ -745,10 +740,10 @@ internal partial class OpenXmlTemplate
             var text = EndChildren(_textParent!);
             _textParent = null;
 
+            // a text that has a hole holds what it renders, which can be an image: its node anchors the images; a text that is as the template has it cannot
             if (_textHasHole)
-                _nodes.Add(new ImageNode(text, _cell.Column, _rowHeight));
+                _nodes.Add(new CellTextNode(text, _cell.Column, _rowHeight));
             else
-                // the text is as the template has it: no image can come of it
                 _nodes.AddRange(text);
         }
 
@@ -814,7 +809,9 @@ internal partial class OpenXmlTemplate
             if (end > _literalStart)
             {
                 var literal = _text.Substring(_literalStart, end - _literalStart);
-                _textHasHole |= _textOpen && literal.Contains(ImageMarkerPrefix);
+                // the marker of an image that the template has already (a parameter that is an image): the text anchors it like one that has a hole
+                if (_textOpen && literal.Contains(ImageMarkerPrefix))
+                    _textHasHole = true;
                 _nodes.Add(new LiteralNode(_escapeLiterals ? System.Security.SecurityElement.Escape(literal) : literal));
             }
 
@@ -831,18 +828,18 @@ internal partial class OpenXmlTemplate
                 Flush(start);
                 _nodes.Add(new RowIndexNode());
             }
-            else if (_binding.TryGetSlot(key, out var member))
+            else if (_binding.TryGetSlot(key, out var slot))
             {
                 var header = start - _literalStart >= HeaderMarker.Length && string.CompareOrdinal(_text, start - HeaderMarker.Length, HeaderMarker, 0, HeaderMarker.Length) == 0;
                 Flush(header ? start - HeaderMarker.Length : start);
-                _nodes.Add(header ? new HeaderMemberNode(member) : new MemberNode(member));
+                _nodes.Add(header ? new HeaderMemberNode(slot) : new MemberNode(slot));
             }
             else
             {
                 Flush(start);
                 // a placeholder that nothing in the item answers to is left out
-                if (_binding.TryGetNestedSlot(key, out member))
-                    _nodes.Add(new NestedNode(member, key));
+                if (_binding.TryGetNestedSlot(key, out slot))
+                    _nodes.Add(new NestedMemberNode(slot, key));
             }
 
             _literalStart = end;

@@ -49,22 +49,22 @@ internal partial class OpenXmlTemplate
         internal override void Render(ref RenderContext context) => context.Output.Append(context.RowIndex);
     }
 
-    // {{items.Name}}: the member is its index in the binding
-    private sealed class MemberNode(int member) : RowNode
+    // {{items.Name}}: the member is its slot in the binding
+    private sealed class MemberNode(int slot) : RowNode
     {
-        internal override void Render(ref RenderContext context) => context.Output.Append(context.Binding.GetHole(member));
+        internal override void Render(ref RenderContext context) => context.Output.Append(context.Binding.GetValue(slot));
     }
 
     // @header{{items.Name}}: the marker itself when the member has no value
-    private sealed class HeaderMemberNode(int member) : RowNode
+    private sealed class HeaderMemberNode(int slot) : RowNode
     {
-        internal override void Render(ref RenderContext context) => context.Output.Append(context.Binding.GetDeclared(member) ?? HeaderMarker);
+        internal override void Render(ref RenderContext context) => context.Output.Append(context.Binding.GetDeclared(slot) ?? HeaderMarker);
     }
 
-    // {{items.Address.City}}: the key is what the placeholder says, the member the one that it starts with
-    private sealed class NestedNode(int member, string key) : RowNode
+    // {{items.Address.City}}: the key is what the placeholder says, the slot the one of the member that it starts with
+    private sealed class NestedMemberNode(int slot, string key) : RowNode
     {
-        internal override void Render(ref RenderContext context) => context.Output.Append(context.Binding.GetNested(member, key));
+        internal override void Render(ref RenderContext context) => context.Output.Append(context.Binding.GetNested(slot, key));
     }
 
     // The start tag of a cell whose tag has a placeholder: the type of the cell is what the tag says once it is rendered.
@@ -79,21 +79,21 @@ internal partial class OpenXmlTemplate
         }
     }
 
-    // When the value of a cell is left out
-    private enum ValueMode : byte
+    // When the <v> of a cell is left out
+    private enum CellValueMode : byte
     {
         WhiteSpaceIsNothing,    // a value of white space only is left out
         OnlyEmptyIsNothing,     // in a cell with t="str" the value keeps the white space that it has: only an empty one is left out
         ByRenderedCellTag       // the type of the cell comes from a placeholder in its tag: which of the two applies is read from the tag as it was rendered
     }
 
-    // A <v>: its start tag, what it holds and its end tag. The value of a cell that holds nothing is left out, all of it.
-    private sealed class ValueNode(string startTag, RowNode[] content, string endTag, ValueMode mode) : RowNode
+    // The <v> of a cell: its start tag, what it holds and its end tag. The <v> of a cell that holds nothing is left out, all of it.
+    private sealed class CellValueNode(string startTag, RowNode[] content, string endTag, CellValueMode mode) : RowNode
     {
         internal override void Render(ref RenderContext context)
         {
             var output = context.Output;
-            var isString = mode == ValueMode.OnlyEmptyIsNothing || (mode == ValueMode.ByRenderedCellTag && context.CellIsString);
+            var isString = mode == CellValueMode.OnlyEmptyIsNothing || (mode == CellValueMode.ByRenderedCellTag && context.CellIsString);
             var start = output.Length;
             output.Append(startTag);
             var contentStart = output.Length;
@@ -114,8 +114,8 @@ internal partial class OpenXmlTemplate
         }
     }
 
-    // The text of a comment: what the placeholders put in it must not end the comment
-    private sealed class CommentNode(RowNode[] text) : RowNode
+    // The text of an XML comment: what the placeholders put in it must not end the comment
+    private sealed class XmlCommentNode(RowNode[] text) : RowNode
     {
         internal override void Render(ref RenderContext context)
         {
@@ -144,18 +144,22 @@ internal partial class OpenXmlTemplate
         }
     }
 
-    // The text of a cell that can hold an image: the images that it holds once it is rendered are anchored at the column of the cell.
-    private sealed class ImageNode(RowNode[] text, int column, double rowHeight) : RowNode
+    // The text of a cell that has a hole (a placeholder or an @if) or the marker of an image: what it holds is not known until it is rendered, and it
+    // can be an image. The node renders the nodes of the text and then, when the template holds images (pending or already captured), looks in what
+    // was rendered for image markers and anchors those images at the column of the cell. A text that is as the template has it has no such node.
+    private sealed class CellTextNode(RowNode[] text, int column, double rowHeight) : RowNode
     {
-        internal override void Render(ref RenderContext context)
-        {
-            var start = context.Output.Length;
-            RenderAll(text, ref context);
+        internal override void Render(ref RenderContext context) => RenderCellText(text, column, rowHeight, ref context);
+    }
 
-            var template = context.Template;
-            if (template._pendingImages.Count != 0 || template._capturedImages.Count != 0)
-                template.CaptureImagesOfText(context.Output, start, column, context.RowIndex, rowHeight);
-        }
+    private static void RenderCellText(RowNode[] text, int column, double rowHeight, ref RenderContext context)
+    {
+        var start = context.Output.Length;
+        RowNode.RenderAll(text, ref context);
+
+        var template = context.Template;
+        if (template._pendingImages.Count != 0 || template._capturedImages.Count != 0)
+            template.CaptureImagesOfText(context.Output, start, column, context.RowIndex, rowHeight);
     }
 
     // A line of "@if(Name > 3)", with the line that follows it; a null Condition is "@else".

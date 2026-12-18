@@ -9,8 +9,6 @@ internal partial class OpenXmlTemplate
     // written (the worksheet, then its sheetData): the text that is rendered from the cells does not declare them again and
     // does not have to be cleaned afterwards.
     private XElement? _rowScope;
-    private string _rowScopeStartTag = string.Empty;
-    private string _rowScopeEndTag = string.Empty;
 
     // the declarations of the sheetData that the worksheet does not make already, they are written on <sheetData>
     private List<XAttribute> _sheetDataDeclarations = [];
@@ -55,7 +53,7 @@ internal partial class OpenXmlTemplate
     private static XElement CreateWorksheetScope(XElement worksheet) =>
         new(SpreadsheetNs + "scope", GetPrefixDeclarations(worksheet), new XAttribute("xmlns", Schemas.SpreadsheetmlXmlMain));
 
-    private void SetRowScope(XElement worksheetScope, XElement sheetData, ScopedXmlSerializer serializer)
+    private void SetRowScope(XElement worksheetScope, XElement sheetData)
     {
         var scope = new XElement(worksheetScope);
 
@@ -72,14 +70,6 @@ internal partial class OpenXmlTemplate
 
         PreferDefaultNamespace(scope);
         _rowScope = scope;
-
-        // what surrounds the rows when they are parsed: the scope with a child, split around it
-        var probe = new XElement(scope);
-        probe.Add(new XElement(SpreadsheetNs + "row"));
-
-        var xml = serializer.Serialize(probe);
-        _rowScopeStartTag = xml.Substring(0, GetContentStart(xml));
-        _rowScopeEndTag = xml.Substring(GetContentEnd(xml));
     }
 
     private static IEnumerable<XAttribute> GetPrefixDeclarations(XElement element) =>

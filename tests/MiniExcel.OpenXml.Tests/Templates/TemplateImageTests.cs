@@ -420,6 +420,199 @@ public class TemplateImageTests(ITestOutputHelper output)
         AssertPackageIsValidAndHasImages(path.ToString(), expectedImages: 3);
     }
 
+    // What looks for the images of the text of a cell depends on what the row of a collection knows when it is compiled: a member declared as byte[]
+    // (an object, a data table) or an image that a parameter put in the row is known to hold one, the member of a dictionary or of type object is
+    // found out when the item is rendered. Whichever way the image is given, it has to be found.
+
+    private AutoDeletingPath FillWith(Action<IXLWorksheet> build, object data)
+    {
+        using var template = AutoDeletingPath.Create();
+        using (var wb = new XLWorkbook())
+        {
+            build(wb.AddWorksheet("Sheet1"));
+            wb.SaveAs(template.FilePath);
+        }
+
+        var path = AutoDeletingPath.Create();
+        _templater.FillTemplate(path.ToString(), template.FilePath, data);
+        return path;
+    }
+
+    // the cell, with column and row counted from 0, that each picture of the first drawing is anchored at
+    private static List<(int Column, int Row)> GetAnchors(string xlsxPath)
+    {
+        using var zip = ZipFile.OpenRead(xlsxPath);
+        using var drawingStream = zip.GetEntry("xl/drawings/drawing1.xml")!.Open();
+        return XDocument.Load(drawingStream).Descendants(DrawingNs + "oneCellAnchor")
+            .Select(anchor => anchor.Element(DrawingNs + "from")!)
+            .Select(from => (Column: (int)from.Element(DrawingNs + "col")!, Row: (int)from.Element(DrawingNs + "row")!))
+            .OrderBy(anchor => anchor.Row).ThenBy(anchor => anchor.Column)
+            .ToList();
+    }
+
+    private static string GetCellText(string xlsxPath, string reference)
+    {
+        var cell = XDocument.Parse(GetSheetXml(xlsxPath)).Descendants(SpreadsheetNs + "c").Single(c => (string?)c.Attribute("r") == reference);
+        return cell.Descendants(SpreadsheetNs + "t").FirstOrDefault()?.Value ?? cell.Element(SpreadsheetNs + "v")?.Value ?? "";
+    }
+
+    private static void AssertNoImageMarkerInSheet(string xlsxPath)
+    {
+        var sheet = GetSheetXml(xlsxPath);
+        Assert.DoesNotContain("System.Byte[]", sheet);
+        Assert.DoesNotContain("@@@imageid@@@", sheet);
+    }
+
+    [Fact]
+    public void DictionaryItemsWithByteArray_AreRenderedAsImagePerRow()
+    {
+        // Breaks if: the members of a dictionary, which are not known to be images when the row is compiled, are not looked at for images
+        // when the items are rendered.
+        var image = TestPng();
+        using var path = FillWith(ws =>
+        {
+            ws.Cell("A1").Value = "{{Products.Name}}";
+            ws.Cell("B1").Value = "{{Products.Image}}";
+        }, new
+        {
+            Products = new List<Dictionary<string, object?>>
+            {
+                new() { ["Name"] = "A", ["Image"] = image },
+                new() { ["Name"] = "B", ["Image"] = image },
+                new() { ["Name"] = "C", ["Image"] = image },
+            }
+        });
+
+        AssertNoImageMarkerInSheet(path.ToString());
+        var anchors = GetAnchors(path.ToString());
+        Assert.Equal([0, 1, 2], anchors.Select(a => a.Row));
+        Assert.All(anchors, a => Assert.Equal(1, a.Column));
+        AssertPackageIsValidAndHasImages(path.ToString(), expectedImages: 3);
+    }
+
+    [Fact]
+    public void DataTableWithByteArrayColumn_IsRenderedAsImagePerRow()
+    {
+        // Breaks if: a member that is declared as byte[] (the type of the column) is not looked at for images when the items are rendered.
+        var image = TestPng();
+        using var table = new DataTable();
+        table.Columns.Add("Name", typeof(string));
+        table.Columns.Add("Image", typeof(byte[]));
+        table.Rows.Add("A", image);
+        table.Rows.Add("B", image);
+        table.Rows.Add("C", image);
+
+        using var path = FillWith(ws =>
+        {
+            ws.Cell("A1").Value = "{{Products.Name}}";
+            ws.Cell("B1").Value = "{{Products.Image}}";
+        }, new { Products = table });
+
+        AssertNoImageMarkerInSheet(path.ToString());
+        var anchors = GetAnchors(path.ToString());
+        Assert.Equal([0, 1, 2], anchors.Select(a => a.Row));
+        Assert.All(anchors, a => Assert.Equal(1, a.Column));
+        AssertPackageIsValidAndHasImages(path.ToString(), expectedImages: 3);
+    }
+
+    [Fact]
+    public void ObjectTypedMember_HoldsAnImageForSomeItemsOnly()
+    {
+        // Breaks if: a member of type object, which is not known to be an image when the row is compiled, is not looked at for images once
+        // another item has already had its image captured, or the text of an item that is not an image is changed.
+        var image = TestPng();
+        using var path = FillWith(ws =>
+        {
+            ws.Cell("A1").Value = "{{Products.Name}}";
+            ws.Cell("B1").Value = "{{Products.Image}}";
+        }, new
+        {
+            Products = new[]
+            {
+                new { Name = "A", Image = (object)image },
+                new { Name = "B", Image = (object)"no image" },
+                new { Name = "C", Image = (object)image },
+            }
+        });
+
+        AssertNoImageMarkerInSheet(path.ToString());
+        Assert.Equal([0, 2], GetAnchors(path.ToString()).Select(a => a.Row));
+        Assert.Equal("no image", GetCellText(path.ToString(), "B2"));
+        AssertPackageIsValidAndHasImages(path.ToString(), expectedImages: 2);
+    }
+
+    [Fact]
+    public void DictionaryWhoseFirstItemHoldsNoImage_RendersTheImagesOfTheNextOnes()
+    {
+        // Breaks if: the type of the value that the first item of a dictionary holds (here a string) decides that the member is not an image
+        // for all the items.
+        var image = TestPng();
+        using var path = FillWith(ws =>
+        {
+            ws.Cell("A1").Value = "{{Products.Name}}";
+            ws.Cell("B1").Value = "{{Products.Image}}";
+        }, new
+        {
+            Products = new List<Dictionary<string, object?>>
+            {
+                new() { ["Name"] = "A", ["Image"] = "n/a" },
+                new() { ["Name"] = "B", ["Image"] = image },
+                new() { ["Name"] = "C", ["Image"] = image },
+            }
+        });
+
+        AssertNoImageMarkerInSheet(path.ToString());
+        Assert.Equal("n/a", GetCellText(path.ToString(), "B1"));
+        Assert.Equal([1, 2], GetAnchors(path.ToString()).Select(a => a.Row));
+        AssertPackageIsValidAndHasImages(path.ToString(), expectedImages: 2);
+    }
+
+    [Fact]
+    public void TextAndImageInTheSameCell_KeepTheText()
+    {
+        // Breaks if: the image marker that a cell holds with other text is taken out of the cell together with the text, or the image is not
+        // anchored at the column of the cell.
+        var image = TestPng();
+        using var path = FillWith(ws => ws.Cell("A1").Value = "{{Products.Name}} {{Products.Image}}", new
+        {
+            Products = new[]
+            {
+                new { Name = "A", Image = image },
+                new { Name = "B", Image = image },
+            }
+        });
+
+        AssertNoImageMarkerInSheet(path.ToString());
+        Assert.Equal("A", GetCellText(path.ToString(), "A1"));
+        Assert.Equal("B", GetCellText(path.ToString(), "A2"));
+        var anchors = GetAnchors(path.ToString());
+        Assert.Equal([0, 1], anchors.Select(a => a.Row));
+        Assert.All(anchors, a => Assert.Equal(0, a.Column));
+        AssertPackageIsValidAndHasImages(path.ToString(), expectedImages: 2);
+    }
+
+    [Fact]
+    public void ParameterImageInTheRowOfACollection_IsAnchoredAndLeavesNoMarker()
+    {
+        // Breaks if: the marker of an image that a parameter put in the row of a collection (before the row is compiled) is not taken out
+        // of the text and anchored at its cell, so that the text of the marker is written in the cell.
+        var image = TestPng();
+        using var path = FillWith(ws =>
+        {
+            ws.Cell("A1").Value = "{{Products.Name}}";
+            ws.Cell("B1").Value = "{{Logo}}";
+        }, new
+        {
+            Logo = image,
+            Products = new[] { new { Name = "A" }, new { Name = "B" }, new { Name = "C" } }
+        });
+
+        AssertNoImageMarkerInSheet(path.ToString());
+        Assert.Contains((1, 0), GetAnchors(path.ToString()));
+        Assert.Equal("A", GetCellText(path.ToString(), "A1"));
+        Assert.Equal("C", GetCellText(path.ToString(), "A3"));
+    }
+
     [Fact]
     public void TwoImagesInSameCell_AreRenderedAsDistinctPictures()
     {

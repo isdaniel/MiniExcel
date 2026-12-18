@@ -164,7 +164,7 @@ internal partial class OpenXmlTemplate
     {
         using var serializer = new ScopedXmlSerializer();
         var worksheetScope = CreateWorksheetScope(worksheet);
-        SetRowScope(worksheetScope, sheetData, serializer);
+        SetRowScope(worksheetScope, sheetData);
         _collectionRowPlans.Clear();
 
         var conditionalFormats = new ConditionalFormatTracker(ParseConditionalFormatRanges(worksheet).ToList());
