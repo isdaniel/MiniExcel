@@ -38,24 +38,19 @@ internal partial class OpenXmlTemplate
     // What the placeholders of a row of a collection read: the members of the items, by the key that the placeholders use.
     private sealed class CollectionBinding
     {
-        private struct SlotState
-        {
-            internal int RawStamp, DeclaredStamp, ValueStamp, NestedStamp;
-            internal object? Raw;
-            internal string? Declared, Value;
-            internal Dictionary<string, string>? Nested;
-        }
-
         private readonly OpenXmlTemplate _template;
         private readonly XRowInfo _info;
         private readonly KeyValuePair<string, MemberInfo>[] _members;
         private readonly string[] _keys;
         private readonly Dictionary<string, int> _slotByKey = new(StringComparer.Ordinal);
-        private readonly SlotState[] _slots;
-        private int _stamp;
         private object? _item;
         private IDictionary<string, object?>? _dictionary;
         private DataRow? _dataRow;
+
+        // the members of the value of a member, which a key below it (items.Address.City) is taken from: the keys below a member are read one after
+        // the other, so the value is flattened for the first of them and kept until another member is read or the next item is bound
+        private readonly Dictionary<string, string> _nested = [];
+        private int _nestedSlot = -1;
 
         internal CollectionBinding(OpenXmlTemplate template, XRowInfo info)
         {
@@ -63,7 +58,6 @@ internal partial class OpenXmlTemplate
             _info = info;
             _members = info.PropsMap is { } map ? [.. map] : [];
             _keys = new string[_members.Length];
-            _slots = new SlotState[_members.Length];
 
             for (var i = 0; i < _members.Length; i++)
             {
@@ -120,10 +114,10 @@ internal partial class OpenXmlTemplate
 
         internal void Bind(object? item)
         {
-            _stamp++;
             _item = item;
             _dictionary = item as IDictionary<string, object?>;
             _dataRow = item as DataRow;
+            _nestedSlot = -1;
         }
 
         // null where nothing is replaced: a null item, a missing key, a null value
@@ -132,24 +126,16 @@ internal partial class OpenXmlTemplate
             if (_item is null)
                 return null;
 
-            ref var state = ref _slots[slot];
-            if (state.RawStamp == _stamp)
-                return state.Raw;
-
             var member = _members[slot];
-            object? raw;
             if (_info.IsDictionary)
-                raw = _dictionary!.TryGetValue(member.Key, out var value) ? value : null;
-            else if (_info.IsDataTable)
-                raw = _dataRow![member.Key];
-            else if (member.Value.PropertyInfoOrFieldInfo == PropertyInfoOrFieldInfo.FieldInfo)
-                raw = member.Value.FieldInfo.GetValue(_item);
-            else
-                raw = member.Value.PropertyInfo.GetValue(_item);
+                return _dictionary!.TryGetValue(member.Key, out var value) ? value : null;
 
-            state.RawStamp = _stamp;
-            state.Raw = raw;
-            return raw;
+            if (_info.IsDataTable)
+                return _dataRow![member.Key];
+
+            return member.Value.PropertyInfoOrFieldInfo == PropertyInfoOrFieldInfo.FieldInfo
+                ? member.Value.FieldInfo.GetValue(_item)
+                : member.Value.PropertyInfo.GetValue(_item);
         }
 
         // The value formatted as its member is declared: it is what @header and the header of a group use.
@@ -158,13 +144,8 @@ internal partial class OpenXmlTemplate
             if (GetRaw(slot) is not { } raw)
                 return null;
 
-            ref var state = ref _slots[slot];
-            if (state.DeclaredStamp == _stamp)
-                return state.Declared;
-
             var member = _members[slot].Value;
-            state.DeclaredStamp = _stamp;
-            return state.Declared = _template.GetFormattedValueWithImages(member.PropertyInfo, raw, member.UnderlyingMemberType);
+            return _template.GetFormattedValueWithImages(member.PropertyInfo, raw, member.UnderlyingMemberType);
         }
 
         // The value of {{items.Name}}: formatted for the type that the value has, which can differ from the declared one (object).
@@ -173,34 +154,24 @@ internal partial class OpenXmlTemplate
             if (GetRaw(slot) is not { } raw)
                 return null;
 
-            ref var state = ref _slots[slot];
-            if (state.ValueStamp == _stamp)
-                return state.Value;
-
             var member = _members[slot].Value;
-            var type = raw.GetType();
-            state.ValueStamp = _stamp;
-            return state.Value = raw is byte[] || type == member.UnderlyingMemberType
-                ? GetDeclared(slot)
-                : _template.GetFormattedValueWithImages(member.PropertyInfo, raw, type);
+            return _template.GetFormattedValueWithImages(member.PropertyInfo, raw, raw is byte[] ? member.UnderlyingMemberType : raw.GetType());
         }
 
-        // The value of {{items.Address.City}}: the members of the value are flattened the first time that one of them is read.
+        // The value of {{items.Address.City}}: the members of the value are flattened, and the one that the key names is taken.
         internal string? GetNested(int slot, string key)
         {
             if (GetRaw(slot) is not { } raw || raw is byte[])
                 return null;
 
-            ref var state = ref _slots[slot];
-            if (state.NestedStamp != _stamp)
+            if (_nestedSlot != slot)
             {
-                state.Nested ??= [];
-                state.Nested.Clear();
-                state.NestedStamp = _stamp;
-                _template.FlattenAndFormatValues(state.Nested, _keys[slot], raw, _template._configuration.RecursivePropertiesMaxDepth, _members[slot].Value.PropertyInfo);
+                _nested.Clear();
+                _template.FlattenAndFormatValues(_nested, _keys[slot], raw, _template._configuration.RecursivePropertiesMaxDepth, _members[slot].Value.PropertyInfo);
+                _nestedSlot = slot;
             }
 
-            return state.Nested!.TryGetValue(key, out var value) ? value : null;
+            return _nested.TryGetValue(key, out var value) ? value : null;
         }
     }
 

@@ -17,22 +17,6 @@ public class TemplateCompiledRowTests
         public string NotUsed => throw new InvalidOperationException("The template does not name this property.");
     }
 
-    public class ItemThatCountsItsReads
-    {
-        private static int s_reads;
-
-        public static int Reads => s_reads;
-
-        public int Counted
-        {
-            get
-            {
-                Interlocked.Increment(ref s_reads);
-                return 1;
-            }
-        }
-    }
-
     public class ItemWithPublicFields(string name, int quantity)
     {
         public string Name = name;
@@ -114,28 +98,79 @@ public class TemplateCompiledRowTests
     }
 
     [Fact]
-    public void AProperty_IsReadOncePerItem_WhenSeveralPlaceholdersNameIt()
+    public void AProperty_IsFilledInEachPlaceholderThatNamesIt()
     {
-        // Breaks if: the value of a property is read again for each placeholder that names it (or for the header and the cell).
+        // Breaks if: only the first placeholder that names a property is filled, or the cells that name it again are left empty.
         using var template = NewTemplate(ws =>
         {
-            ws.Cell("A1").Value = "{{items.Counted}}";
-            ws.Cell("B1").Value = "{{items.Counted}}";
-            ws.Cell("C1").Value = "{{items.Counted}} and {{items.Counted}}";
+            ws.Cell("A1").Value = "{{items.Quantity}}";
+            ws.Cell("B1").Value = "{{items.Quantity}}";
+            ws.Cell("C1").Value = "{{items.Quantity}} and {{items.Quantity}}";
         });
 
-        var items = Enumerable.Range(0, 5).Select(_ => new ItemThatCountsItsReads()).ToList();
-        var before = ItemThatCountsItsReads.Reads;
+        var items = Enumerable.Range(0, 5).Select(i => new { Quantity = i + 1 }).ToList();
         using var filled = new MemoryStream();
         _templater.FillTemplate(filled, template, new { items });
-
-        Assert.Equal(5, ItemThatCountsItsReads.Reads - before);
 
         filled.Seek(0, SeekOrigin.Begin);
         using var output = new XLWorkbook(filled);
         var sheet = output.Worksheet(1);
-        Assert.Equal(1, sheet.Cell("A5").GetDouble());
-        Assert.Equal(1, sheet.Cell("B5").GetDouble());
-        Assert.Equal("1 and 1", sheet.Cell("C5").GetString());
+        Assert.Equal(1, sheet.Cell("A1").GetDouble());
+        Assert.Equal(1, sheet.Cell("B1").GetDouble());
+        Assert.Equal("1 and 1", sheet.Cell("C1").GetString());
+        Assert.Equal(5, sheet.Cell("A5").GetDouble());
+        Assert.Equal(5, sheet.Cell("B5").GetDouble());
+        Assert.Equal("5 and 5", sheet.Cell("C5").GetString());
+    }
+
+    public class AddressOfAnItem
+    {
+        public string City { get; set; } = "";
+        public string Zip { get; set; } = "";
+    }
+
+    public class ItemWithAnAddress
+    {
+        public string Name { get; set; } = "";
+        public AddressOfAnItem Address { get; } = new();
+    }
+
+    // one object that is given for each item, with other values each time (as a reader that reuses its row does)
+    private static IEnumerable<ItemWithAnAddress> ItemsThatAreOneObject(int count)
+    {
+        var item = new ItemWithAnAddress();
+        for (var i = 1; i <= count; i++)
+        {
+            item.Name = "name" + i;
+            item.Address.City = "city" + i;
+            item.Address.Zip = "zip" + i;
+            yield return item;
+        }
+    }
+
+    [Fact]
+    public void ValuesBelowAMember_AreReadAgainForEachItem_WhenTheItemsAreOneObject()
+    {
+        // Breaks if: the members of a value that are taken for the keys below a member (items.Address.City, items.Address.Zip) are kept from an
+        // item for the next one: the object is the same and its members are not the same, so the next item gets the cells of the one before.
+        using var template = NewTemplate(ws =>
+        {
+            ws.Cell("A1").Value = "{{items.Name}}";
+            ws.Cell("B1").Value = "{{items.Address.City}}";
+            ws.Cell("C1").Value = "{{items.Address.Zip}}";
+        });
+
+        using var filled = new MemoryStream();
+        _templater.FillTemplate(filled, template, new { items = ItemsThatAreOneObject(4) });
+
+        filled.Seek(0, SeekOrigin.Begin);
+        using var output = new XLWorkbook(filled);
+        var sheet = output.Worksheet(1);
+        for (var i = 1; i <= 4; i++)
+        {
+            Assert.Equal("name" + i, sheet.Cell(i, 1).GetString());
+            Assert.Equal("city" + i, sheet.Cell(i, 2).GetString());
+            Assert.Equal("zip" + i, sheet.Cell(i, 3).GetString());
+        }
     }
 }
