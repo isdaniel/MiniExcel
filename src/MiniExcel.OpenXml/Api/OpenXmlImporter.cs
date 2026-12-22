@@ -465,13 +465,28 @@ public sealed partial class OpenXmlImporter
     public async Task<ICollection<string>> GetColumnNamesAsync(Stream stream, bool hasHeaderRow = false,
         string? sheetName = null, string startCell = "A1", bool leaveOpen = false, CancellationToken cancellationToken = default)
     {
-        var enumerator = QueryAsync(stream, hasHeaderRow, sheetName, startCell, null, leaveOpen, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        // the header is read as a plain row, with hasHeaderRow: true a sheet without data rows would return nothing
+        // only the first row is taken, so the limit on blank rows above the first used one is not needed
+        var configuration = new OpenXmlConfiguration { MaxSynthesizedCells = null };
+        var enumerator = QueryAsync(stream, false, sheetName, startCell, configuration, leaveOpen, cancellationToken).GetAsyncEnumerator(cancellationToken);
         await using var disposableEnumerator = enumerator.ConfigureAwait(false);
 
-        if (await enumerator.MoveNextAsync().ConfigureAwait(false))
-            return (enumerator.Current as IDictionary<string, object?>)?.Keys ?? [];
+        if (!await enumerator.MoveNextAsync().ConfigureAwait(false) || enumerator.Current is not IDictionary<string, object?> firstRow)
+            return [];
 
-        return [];
+        if (!hasHeaderRow)
+            return firstRow.Keys;
+
+        var columnNames = new List<string>();
+        var uniqueNames = new HashSet<string>();
+        foreach (var value in firstRow.Values)
+        {
+            var columnName = value?.ToString();
+            if (!string.IsNullOrWhiteSpace(columnName) && uniqueNames.Add(columnName!))
+                columnNames.Add(columnName!);
+        }
+
+        return columnNames;
     }
 
     /// <summary>

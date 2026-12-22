@@ -214,13 +214,27 @@ public partial class CsvImporter
     public async Task<ICollection<string>> GetColumnNamesAsync(Stream stream, bool hasHeaderRow = false,
         CsvConfiguration? configuration = null, bool leaveOpen = false, CancellationToken cancellationToken = default)
     {
-        var enumerator = QueryAsync(stream, hasHeaderRow, configuration, leaveOpen: leaveOpen, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        // the header is read as a plain row, with hasHeaderRow: true a file without data rows would return nothing
+        var enumerator = QueryAsync(stream, false, configuration, leaveOpen: leaveOpen, cancellationToken).GetAsyncEnumerator(cancellationToken);
         await using var disposableEnumerator = enumerator.ConfigureAwait(false);
 
-        if (await enumerator.MoveNextAsync().ConfigureAwait(false))
-            return (enumerator.Current as IDictionary<string, object>)?.Keys ?? [];
+        if (!await enumerator.MoveNextAsync().ConfigureAwait(false) || enumerator.Current is not IDictionary<string, object?> firstRow)
+            return [];
 
-        return [];
+        if (!hasHeaderRow)
+            return firstRow.Keys;
+
+        var columnNames = new List<string>();
+        var uniqueNames = new HashSet<string>();
+        foreach (var value in firstRow.Values)
+        {
+            // ReadEmptyFieldsAsDefault turns an empty header field into null, its column name is still ""
+            var columnName = value?.ToString() ?? "";
+            if (uniqueNames.Add(columnName))
+                columnNames.Add(columnName);
+        }
+
+        return columnNames;
     }
 
     #endregion
