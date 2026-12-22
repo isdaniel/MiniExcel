@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFrameworks>netstandard2.0;net8.0;net9.0;net10.0</TargetFrameworks>
+        <PackageId>Apache.Luovell</PackageId>
+        <Version>0.1.0-incubating</Version>
+        <Title>Apache Luovell (incubating)</Title>
+        <Product>Apache Luovell (incubating)</Product>
+        <Description>Apache Luovell (incubating) is a unified .NET document toolkit for spreadsheets, Word templates, and PDF generation and conversion.</Description>
+        <PackageTags>dotnet;documents;office;excel;xlsx;csv;word;docx;pdf;openxml;luovell;</PackageTags>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <IncludeSymbols>false</IncludeSymbols>
+        <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
+        <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddLuovellAssemblies</TargetsForTfmSpecificContentInPackage>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="README.nuget.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\MiniExcel\MiniExcel.csproj" PrivateAssets="all" />
+        <ProjectReference Include="..\MiniWord\MiniWord.csproj" PrivateAssets="all" />
+        <ProjectReference Include="..\MiniPdf\MiniPdf.csproj" PrivateAssets="all" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="DocumentFormat.OpenXml" Version="[3.1.1,4.0.0)" />
+        <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
+    </ItemGroup>
+
+    <Target Name="AddLuovellAssemblies" DependsOnTargets="ResolveReferences">
+        <PropertyGroup>
+            <LuovellWordTargetFramework>$(TargetFramework)</LuovellWordTargetFramework>
+            <LuovellWordTargetFramework Condition="'$(TargetFramework)' == 'net8.0' OR '$(TargetFramework)' == 'net9.0'">netstandard2.0</LuovellWordTargetFramework>
+        </PropertyGroup>
+        <ItemGroup>
+            <TfmSpecificPackageFile Include="..\MiniExcel\bin\$(Configuration)\$(TargetFramework)\MiniExcel.dll" PackagePath="lib\$(TargetFramework)" />
+            <TfmSpecificPackageFile Include="..\MiniExcel.Core\bin\$(Configuration)\$(TargetFramework)\MiniExcel.Core.dll" PackagePath="lib\$(TargetFramework)" />
+            <TfmSpecificPackageFile Include="..\MiniExcel.Csv\bin\$(Configuration)\$(TargetFramework)\MiniExcel.Csv.dll" PackagePath="lib\$(TargetFramework)" />
+            <TfmSpecificPackageFile Include="..\MiniExcel.OpenXml\bin\$(Configuration)\$(TargetFramework)\MiniExcel.OpenXml.dll" PackagePath="lib\$(TargetFramework)" />
+            <TfmSpecificPackageFile Include="..\MiniWord\bin\$(Configuration)\$(LuovellWordTargetFramework)\MiniWord.dll" PackagePath="lib\$(TargetFramework)" />
+            <TfmSpecificPackageFile Include="..\MiniPdf\bin\$(Configuration)\$(TargetFramework)\MiniPdf.dll" PackagePath="lib\$(TargetFramework)" />
+        </ItemGroup>
+    </Target>
+
+</Project>

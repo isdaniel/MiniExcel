@@ -1,5 +1,8 @@
 <h1 align="center">Luovell</h1>
 
+> [!IMPORTANT]
+> Apache Luovell is an effort undergoing incubation at The Apache Software Foundation (ASF), sponsored by the Apache Incubator. Incubation is required of all newly accepted projects until a further review indicates that the infrastructure, communications, and decision-making process have stabilized in a manner consistent with other successful ASF projects. While incubation status is not necessarily a reflection of the completeness or stability of the code, it does indicate that the project has yet to be fully endorsed by the ASF.
+
 <p align="center">
     <a href="https://trendshift.io/repositories/3859?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-3859"><img src="https://trendshift.io/api/badge/repositories/3859" alt="Trendshift"></a>
 </p>

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <PackageId>MiniExcel</PackageId>
+        <Version>2.0.2-preview.1</Version>
+        <Title>MiniExcel</Title>
+        <Product>MiniExcel</Product>
+        <Company>Mini-Software</Company>
+        <PackageTags>excel;xlsx;csv;micro-helper;mini;openxml;helper;</PackageTags>
+        <Description>Lightweight, fast and simple .NET processing tool for importing, exporting and templating spreadsheets.</Description>
+        <Authors>Wei Lin, Michele Bastione, PING-HSIU SHIH, Amos(izanhzh), eynarhaji, Mini-Software team</Authors>
+        <Copyright>Mini-Software, 2021 onwards</Copyright>
+        <PackageProjectUrl>https://github.com/mini-software/MiniExcel</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/mini-software/MiniExcel</RepositoryUrl>
+        <RepositoryType>Github</RepositoryType>
+        <PackageReleaseNotes>https://github.com/mini-software/MiniExcel/tree/master/docs</PackageReleaseNotes>
+        <PackageIcon>icon.png</PackageIcon>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <IncludeSymbols>false</IncludeSymbols>
+        <NoWarn>$(NoWarn);NU5104;NU5128</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="..\icon.png" Pack="true" PackagePath="\" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Remove="Microsoft.Bcl.AsyncInterfaces" />
+        <PackageReference Remove="Microsoft.Bcl.Memory" />
+        <PackageReference Remove="Zomp.SyncMethodGenerator" />
+        <PackageReference Include="Apache.Luovell" Version="0.1.0-incubating" />
+    </ItemGroup>
+
+</Project>

@@ -3,10 +3,11 @@
     <PropertyGroup>
         <RootNamespace>MiniExcelLib</RootNamespace>
     </PropertyGroup>
-    
+
     <PropertyGroup>
         <Title>MiniExcel</Title>
         <PackageId>MiniExcel</PackageId>
+        <IsPackable>false</IsPackable>
     </PropertyGroup>
 
     <ItemGroup>

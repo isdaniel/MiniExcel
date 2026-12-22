@@ -12,12 +12,12 @@
     <PackageId>MiniPdf</PackageId>
     <Version>0.1.0</Version>
     <PackageVersion>0.1.0</PackageVersion>
-    <Authors>shps951023</Authors>
+    <Authors>The Apache Software Foundation</Authors>
     <Description>A minimal, zero-dependency .NET library for generating PDF documents from text, Excel, Word, and PowerPoint files.</Description>
     <PackageTags>pdf;excel;xlsx;word;docx;powerpoint;pptx;converter;text;minipdf</PackageTags>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/mini-software/MiniPdf</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/mini-software/MiniPdf.git</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/apache/luovell</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/apache/luovell</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>

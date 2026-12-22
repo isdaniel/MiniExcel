@@ -10,22 +10,22 @@
 	<PropertyGroup>
 		<AssemblyName>MiniWord</AssemblyName>
 		<Title>MiniWord</Title>
-		<Product>MiniWord</Product>
+		<Product>Apache Luovell (incubating)</Product>
 		<PackageTags>word;template;micro-helper;mini;openxml;helper;</PackageTags>
 		<Description>.NET Word(docx) exporting template engine without COM+ and interop (support Linux and Mac)
 		</Description>
-		<Authors>mini-software, Wei Lin, eynarhaji</Authors>
+		<Authors>The Apache Software Foundation</Authors>
 		<PackageId>MiniWord</PackageId>
-		<Copyright>mini-software, Wei Lin, 2022 onwards</Copyright>
+		<Copyright>Copyright 2021-2026 The Apache Software Foundation</Copyright>
 		<NeutralLanguage>en</NeutralLanguage>
-		<license>https://raw.githubusercontent.com/mini-software/MiniWord/main/LICENSE</license>
+		<license>https://raw.githubusercontent.com/mini-software/Luovell/master/LICENSE</license>
 		<RootNamespace>MiniSoftware</RootNamespace>
 		<PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-		<PackageProjectUrl>https://github.com/mini-software/MiniWord</PackageProjectUrl>
-		<RepositoryUrl>https://github.com/mini-software/MiniWord</RepositoryUrl>
+		<PackageProjectUrl>https://github.com/apache/luovell</PackageProjectUrl>
+		<RepositoryUrl>https://github.com/apache/luovell</RepositoryUrl>
 		<PackageIcon>icon.png</PackageIcon>
-		<PackageReleaseNotes>Please Check [Release Notes](https://github.com/mini-software/MiniWord/tree/main/release-note)</PackageReleaseNotes>
-		<RepositoryType>Github</RepositoryType>
+		<PackageReleaseNotes>https://github.com/apache/luovell/releases</PackageReleaseNotes>
+		<RepositoryType>git</RepositoryType>
 	</PropertyGroup>
 	<ItemGroup>
 		<None Update="icon.png">

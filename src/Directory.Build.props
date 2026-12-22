@@ -2,26 +2,28 @@
     
     <PropertyGroup>
         <TargetFrameworks>netstandard2.0;net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+        <TargetFrameworks Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildSDKsPath)', '[/\\]+sdk[/\\]+11\.'))">netstandard2.0;net8.0;net9.0;net10.0</TargetFrameworks>
         <Version>2.0.1</Version>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <LangVersion>15</LangVersion>
+        <LangVersion Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildSDKsPath)', '[/\\]+sdk[/\\]+11\.'))">14</LangVersion>
     </PropertyGroup>
 
     <PropertyGroup>
-        <Product>MiniExcel</Product>
-        <Company>Mini-Software</Company>
-        <PackageTags>excel;xlsx;csv;micro-helper;mini;openxml;helper;</PackageTags>
-        <Description>Lightweight, fast and simple .NET processing tool for importing, exporting and templating spreadsheets.</Description>
-        <Authors>Wei Lin, Michele Bastione, PING-HSIU SHIH, Amos(izanhzh), eynarhaji, Mini-Software team</Authors>
-        <Copyright>Mini-Software, 2021 onwards</Copyright>
+        <Product>Apache Luovell (incubating)</Product>
+        <Company>The Apache Software Foundation</Company>
+        <PackageTags>dotnet;documents;office;excel;word;pdf;openxml;luovell;</PackageTags>
+        <Description>Apache Luovell (incubating) is a .NET document toolkit for spreadsheets, Word templates, and PDF generation and conversion.</Description>
+        <Authors>The Apache Software Foundation</Authors>
+        <Copyright>Copyright 2021-2026 The Apache Software Foundation</Copyright>
         <NeutralLanguage>en</NeutralLanguage>
         <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-        <PackageProjectUrl>https://github.com/mini-software/MiniExcel</PackageProjectUrl>
-        <RepositoryUrl>https://github.com/mini-software/MiniExcel</RepositoryUrl>
-        <RepositoryType>Github</RepositoryType>
-        <PackageIcon>icon.png</PackageIcon>
-        <PackageReleaseNotes>https://github.com/mini-software/MiniExcel/tree/master/docs</PackageReleaseNotes>
+        <PackageProjectUrl>https://github.com/apache/luovell</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/apache/luovell</RepositoryUrl>
+        <RepositoryType>git</RepositoryType>
+        <PackageIcon>logo_asf.png</PackageIcon>
+        <PackageReleaseNotes>https://github.com/apache/luovell/releases</PackageReleaseNotes>
         <PublishRepositoryUrl>true</PublishRepositoryUrl>
         <IncludeSymbols>true</IncludeSymbols>
         <SymbolPackageFormat>snupkg</SymbolPackageFormat>
@@ -34,7 +36,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <None Include="../icon.png" Pack="true" PackagePath="\" />
+        <None Include="../logo_asf.png" Pack="true" PackagePath="\" Condition="'$(PackageId)' != 'MiniExcel'" />
         <None Include="../README.md" Pack="true" PackagePath="\" />
     </ItemGroup>
 

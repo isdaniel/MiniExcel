@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <PackageId>MiniPdf</PackageId>
+        <Version>0.1.1-preview.1</Version>
+        <Title>MiniPdf</Title>
+        <PackageTags>dotnet;pdf;excel;word;powerpoint;converter;luovell;</PackageTags>
+        <Description>MiniPdf has been donated to the Apache Incubator and is now Apache Luovell (incubating). This compatibility package depends on Apache.Luovell.</Description>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <IncludeSymbols>false</IncludeSymbols>
+        <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
+        <NoWarn>$(NoWarn);NU5104;NU5128</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="README.nuget.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Remove="Microsoft.Bcl.AsyncInterfaces" />
+        <PackageReference Remove="Microsoft.Bcl.Memory" />
+        <PackageReference Remove="Zomp.SyncMethodGenerator" />
+        <PackageReference Include="Apache.Luovell" Version="0.1.0-incubating" />
+    </ItemGroup>
+
+</Project>
