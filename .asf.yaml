@@ -33,18 +33,17 @@ github:
   features:
     wiki: false
     issues: true
-    projects: true
+    projects: false
     discussions: true
   enabled_merge_buttons:
     squash: true
-    squash_commit_message: DEFAULT
-    merge: true
-    merge_commit_message: DEFAULT
+    squash_commit_message: PR_TITLE
+    merge: false
     rebase: true
   pull_requests:
-    allow_auto_merge: false
-    allow_update_branch: false
-    del_branch_on_merge: false
+    allow_auto_merge: true
+    allow_update_branch: true
+    del_branch_on_merge: true
   custom_subjects:
     new_discussion: "{title}"
     edit_discussion: "Re: {title}"
