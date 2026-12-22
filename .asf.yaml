@@ -1,0 +1,75 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements. See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership. The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License. You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied. See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+# See https://github.com/apache/infrastructure-asfyaml/ for the configuration reference.
+
+github:
+  description: >-
+    Luovell is a .NET library for stream reading and writing spreadsheets,
+    filling Word templates, and converting Office to PDF.
+  labels:
+    - csv
+    - excel
+    - excel-report
+    - miniexcel
+    - openxml
+    - pdf
+    - word
+    - xlsx
+  features:
+    wiki: false
+    issues: true
+    projects: false
+    discussions: true
+  enabled_merge_buttons:
+    squash: true
+    squash_commit_message: PR_TITLE
+    merge: false
+    rebase: true
+  pull_requests:
+    allow_auto_merge: true
+    allow_update_branch: true
+    del_branch_on_merge: true
+  custom_subjects:
+    new_discussion: "{title}"
+    edit_discussion: "Re: {title}"
+    close_discussion: "Re: {title}"
+    close_discussion_with_comment: "Re: {title}"
+    reopen_discussion: "Re: {title}"
+    new_comment_discussion: "Re: {title}"
+    edit_comment_discussion: "Re: {title}"
+    delete_comment_discussion: "Re: {title}"
+  rulesets:
+    - name: main
+      type: branch
+      branches:
+        includes:
+          - "~DEFAULT_BRANCH"
+        excludes: []
+      restrict_deletion: true
+      restrict_force_push: true
+      required_pull_request_reviews:
+        dismiss_stale_reviews: false
+        require_last_push_approval: false
+        require_code_owner_reviews: false
+        required_approving_review_count: 0
+
+notifications:
+  commits: commits@luovell.apache.org
+  issues: commits@luovell.apache.org
+  pullrequests: commits@luovell.apache.org
+  discussions: dev@luovell.apache.org
