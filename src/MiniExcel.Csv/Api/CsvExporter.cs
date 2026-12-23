@@ -44,7 +44,7 @@ public partial class CsvExporter
     {
         stream.Seek(0, SeekOrigin.End);
 
-        var newValue = value is IEnumerable or IDataReader ? value : new[] { value };
+        var newValue = value is IEnumerable or IDataReader or DataTable ? value : new[] { value };
 
         var writer = new CsvWriter(stream, newValue, false, configuration);
         await using var disposableWriter = writer.ConfigureAwait(false);
