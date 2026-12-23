@@ -112,7 +112,7 @@ internal partial class OpenXmlWriter
         await sheetStylesBuilderUtils.SheetStyleBuilder.BuildAsync(cancellationToken).ConfigureAwait(false);
         if (sheetStylesBuilderUtils.Archive.GetEntry(ExcelFileNames.Styles) is { } tempStylesEntry)
         {
-            var newStylesEntry = _archive.CreateEntry(ExcelFileNames.Styles, CompressionLevel.Fastest);
+            var newStylesEntry = _archive.CreateEntry(ExcelFileNames.Styles, _compressionLevel);
             var newStylesEntryStream = await newStylesEntry.OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var disposableNewStylesEntryStream = newStylesEntryStream.ConfigureAwait(false);
 
@@ -163,6 +163,7 @@ internal partial class OpenXmlWriter
         using (_ = tempArchive)
 #endif
         {
+            // The styles are only held here until they are copied to the output, so they are not worth compressing well.
             var tempStylesEntry = tempArchive.CreateEntry(ExcelFileNames.Styles, CompressionLevel.Fastest);
             if (_oldArchive?.GetEntry(ExcelFileNames.Styles) is { } stylesEntry)
             {
@@ -180,7 +181,8 @@ internal partial class OpenXmlWriter
         SheetStyleBuilderContext? oldStylesContext = null;
         try
         {
-            oldStylesContext = new SheetStyleBuilderContext(_zipContentsMap, copiedArchive, Utf8WithBom);
+            // copiedArchive is the same in-memory temporary archive, so the styles it builds are not worth compressing well either.
+            oldStylesContext = new SheetStyleBuilderContext(_zipContentsMap, copiedArchive, Utf8WithBom, CompressionLevel.Fastest);
             SheetStyleBuilderBase builder = _configuration.TableStyles switch
             {
                 TableStyles.None => new MinimalSheetStyleBuilder(oldStylesContext),
@@ -209,7 +211,7 @@ internal partial class OpenXmlWriter
     [CreateSyncVersion]
     private async Task CopyEntryAsync(ZipArchiveEntry entry, CancellationToken cancellationToken = default)
     {
-        var newEntry = _archive.CreateEntry(entry.FullName, CompressionLevel.Fastest);
+        var newEntry = _archive.CreateEntry(entry.FullName, _compressionLevel);
 
         var oldEntryStream = await _oldArchive!.GetEntry(entry.FullName)!.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var oldDisposableSheetStream = oldEntryStream.ConfigureAwait(false);
@@ -257,7 +259,7 @@ internal partial class OpenXmlWriter
             }
         }
 
-        var contentTypesEntry = _archive.CreateEntry(ExcelFileNames.ContentTypes, CompressionLevel.Fastest);
+        var contentTypesEntry = _archive.CreateEntry(ExcelFileNames.ContentTypes, _compressionLevel);
         var contentTypesEntryStream = await contentTypesEntry.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var disposableContetTypesEntryStream = contentTypesEntryStream.ConfigureAwait(false);
 

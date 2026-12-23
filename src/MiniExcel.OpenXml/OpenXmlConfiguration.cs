@@ -53,6 +53,37 @@ public class OpenXmlConfiguration : MiniExcelBaseConfiguration
     /// This option sets the maximum level of nesting a property in a model passed to the <see cref="OpenXmlTemplater" /> is allowed to have 
     /// </summary>
     public int RecursivePropertiesMaxDepth { get; set; } = 4;
+
+    /// <summary>
+    /// The level the exporter compresses every part of the file with: worksheets, styles, shared strings, pictures and the rest.
+    /// It applies to <c>Export</c>, <c>InsertSheet</c> and <c>CopyAndAddSheet</c>. The templater, the editor and the FluentMapping exporter and templater do not use it.
+    /// </summary>
+    /// <remarks>
+    /// <c>CopyAndAddSheet</c> compresses every part of the new file with this level. <c>InsertSheet</c> compresses the parts it writes or replaces with it,
+    /// among them <c>[Content_Types].xml</c>, and leaves the other parts as they are, so a file that was written with another level can end up with a mix of levels.
+    /// With the default level that means that <c>InsertSheet</c> recompresses the content types of a file written with another level (by Excel, say) with Fastest.
+    /// A configuration passed to <c>InsertSheet</c> must also set <c>FastMode</c> to <c>true</c>: <c>InsertSheet</c> only turns it on itself when it is given no configuration.
+    /// The level is read once, when the export starts, so changing it while an export is running does not change that export.
+    /// <list type="bullet">
+    /// <item><see cref="System.IO.Compression.CompressionLevel.Fastest" /> (the default) favors speed over size: of the levels that compress, it is the quickest and gives the biggest file.</item>
+    /// <item><see cref="System.IO.Compression.CompressionLevel.Optimal" /> gives a much smaller file for more CPU time, a good choice for large exports.</item>
+    /// <item><c>SmallestSize</c> (.NET 6 and later) is the slowest, but its file is not always the smallest: for some data it is a few percent smaller than Optimal's, for other data it is no smaller or even bigger, and on .NET 9 and later it is often not smaller at all.</item>
+    /// <item><see cref="System.IO.Compression.CompressionLevel.NoCompression" /> stores the parts as they are.</item>
+    /// </list>
+    /// The size of the file does not depend on this setting only: from .NET 9 on, the same level compresses differently than on .NET 8.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a <see cref="System.IO.Compression.CompressionLevel" /> of the running framework.</exception>
+    public CompressionLevel CompressionLevel
+    {
+        get;
+        set
+        {
+            if (!Enum.IsDefined(typeof(CompressionLevel), value))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The value is not a CompressionLevel supported by the running framework.");
+
+            field = value;
+        }
+    } = CompressionLevel.Fastest;
 }
 
 public enum TableStyles
