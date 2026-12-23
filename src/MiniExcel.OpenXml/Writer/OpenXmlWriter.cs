@@ -658,14 +658,31 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
             }
         }
 
+        // Serialize first, with the caller's token: a cancellation then leaves the old content types as they are.
+        using var newContentTypes = new MemoryStream();
+        await doc.SaveAsync(newContentTypes, SaveOptions.None, cancellationToken).ConfigureAwait(false);
+        newContentTypes.Position = 0;
+        cancellationToken.ThrowIfCancellationRequested();
+
         // Replace the entry, as InsertSheet does with its other rewritten parts: an entry saved over in place keeps the compression it was first written with, so it would ignore the configured level.
-        // Past this point nothing may be cancelled: with the old content types deleted, a cancellation would leave the archive without a complete [Content_Types].xml, so the calls below take no token. A cancellation that arrives now is not observed.
+        // The new entry keeps the timestamp and the attributes of the old one, which saving over it did not change.
+        var lastWriteTime = contentTypesZipEntry.LastWriteTime;
+#if NET
+        var externalAttributes = contentTypesZipEntry.ExternalAttributes;
+#endif
+
+        // Past this point nothing may be cancelled: with the old content types deleted, a cancellation would leave the archive without a complete [Content_Types].xml, so the calls below take no token.
         contentTypesZipEntry.Delete();
         var newEntry = _archive.CreateEntry(ExcelFileNames.ContentTypes, _compressionLevel);
+        newEntry.LastWriteTime = lastWriteTime;
+#if NET
+        newEntry.ExternalAttributes = externalAttributes;
+#endif
 
         var newStream = await newEntry.OpenAsync(CancellationToken.None).ConfigureAwait(false);
         await using var disposableNewStream = newStream.ConfigureAwait(false);
-        await doc.SaveAsync(newStream, SaveOptions.None, CancellationToken.None).ConfigureAwait(false);
+        // 81920 is the default buffer size of Stream.CopyTo. It is given only to pass a token: CA2016 asks for one, and netstandard2.0 has no CopyToAsync(Stream, CancellationToken).
+        await newContentTypes.CopyToAsync(newStream, 81920, CancellationToken.None).ConfigureAwait(false);
     }
 
     [CreateSyncVersion]

@@ -27,15 +27,24 @@ internal static class CompressionScenarios
     /// worksheet, styles, shared strings, drawing, relationships, media, workbook and content types.
     /// </summary>
     /// <param name="rows">How many rows each sheet has. Only the first 20 have a picture, so that a big sheet does not need a lot of drawings.</param>
+    /// <param name="configureOperation">Applied after <paramref name="configure"/> to the configuration of the operation under test only, not to the file it starts from:
+    /// it is how InsertSheet and CopyAndAddSheet get another level than the file they work on.</param>
     /// <param name="whileWritingTheSheet">Called with the configuration of the operation under test when the writer reads the second row of the data,
     /// which is while it writes the worksheet: the parts that come after the worksheet are written after the call.</param>
     public static async Task<byte[]> RunAsync(CompressionScenario scenario, bool useAsync, Action<OpenXmlConfiguration>? configure = null,
-        int rows = 20, Action<OpenXmlConfiguration>? whileWritingTheSheet = null)
+        int rows = 20, Action<OpenXmlConfiguration>? whileWritingTheSheet = null, Action<OpenXmlConfiguration>? configureOperation = null)
     {
         OpenXmlConfiguration CreateConfiguration(bool fastMode)
         {
             var configuration = new OpenXmlConfiguration { FastMode = fastMode, StringStorageMode = StringStorageMode.Shared };
             configure?.Invoke(configuration);
+            return configuration;
+        }
+
+        OpenXmlConfiguration CreateOperationConfiguration(bool fastMode)
+        {
+            var configuration = CreateConfiguration(fastMode);
+            configureOperation?.Invoke(configuration);
             return configuration;
         }
 
@@ -69,21 +78,21 @@ internal static class CompressionScenarios
             case CompressionScenario.Export:
             {
                 using var stream = new MemoryStream();
-                var configuration = CreateConfiguration(fastMode: false);
+                var configuration = CreateOperationConfiguration(fastMode: false);
                 await ExportAsync(stream, "Sheet1", configuration, RowsOf(configuration)).ConfigureAwait(false);
                 return stream.ToArray();
             }
             case CompressionScenario.ExportFastMode:
             {
                 using var stream = new MemoryStream();
-                var configuration = CreateConfiguration(fastMode: true);
+                var configuration = CreateOperationConfiguration(fastMode: true);
                 await ExportAsync(stream, "Sheet1", configuration, RowsOf(configuration)).ConfigureAwait(false);
                 return stream.ToArray();
             }
             case CompressionScenario.InsertSheet:
             {
                 using var stream = await CreateBaseFileAsync(fastMode: true, atTheLevelUnderTest: true).ConfigureAwait(false);
-                var configuration = CreateConfiguration(fastMode: true);
+                var configuration = CreateOperationConfiguration(fastMode: true);
                 if (useAsync)
                     await Exporter.InsertSheetAsync(stream, RowsOf(configuration), "Second", configuration: configuration).ConfigureAwait(false);
                 else
@@ -95,7 +104,7 @@ internal static class CompressionScenarios
                 using var input = await CreateBaseFileAsync(fastMode: false, atTheLevelUnderTest: false).ConfigureAwait(false);
                 input.Position = 0;
                 using var output = new MemoryStream();
-                var configuration = CreateConfiguration(fastMode: false);
+                var configuration = CreateOperationConfiguration(fastMode: false);
                 if (useAsync)
                     await Exporter.CopyAndAddSheetAsync(input, output, RowsOf(configuration), "Second", configuration: configuration).ConfigureAwait(false);
                 else

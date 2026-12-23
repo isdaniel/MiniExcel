@@ -171,6 +171,81 @@ public class OpenXmlCompressionLevelTests
         Assert.Contains("[Content_Types].xml", entries.Keys);
 
         ZipEntryCompression.AssertCompressedAs(zip, name => PartsInsertSheetLeavesAlone.Contains(name) ? fileLevel : expectedInsertLevel);
+
+        // The replaced content types must still be the whole document: they list the sheet that was inserted.
+        using var archive = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read);
+        using var contentTypes = new StreamReader(archive.GetEntry("[Content_Types].xml")!.Open());
+        Assert.Contains("/xl/worksheets/sheet2.xml", contentTypes.ReadToEnd());
+    }
+
+    /// <summary>
+    /// The same as above, with a picture on each sheet: the media of the first sheet are the biggest parts that InsertSheet must not recompress,
+    /// and the media of the new sheet get the level of the call that writes them.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(InsertSheetLevels))]
+    public async Task InsertSheet_KeepsTheExistingMedia_AndCompressesTheNewMedia_WithTheInsertLevel(CompressionLevel fileLevel, CompressionLevel? insertLevel, bool useAsync)
+    {
+        var zip = await CompressionScenarios.RunAsync(CompressionScenario.InsertSheet, useAsync,
+            configure: configuration => configuration.CompressionLevel = fileLevel,
+            configureOperation: configuration => configuration.CompressionLevel = insertLevel ?? CompressionLevel.Fastest);
+        var expectedInsertLevel = insertLevel ?? CompressionLevel.Fastest;
+
+        // The pictures of a sheet are named after its index; the check is not worth anything if there are none of one of the sheets.
+        var names = ZipEntryCompression.Read(zip).Keys;
+        Assert.Contains(names, name => name.StartsWith("xl/media/rFileId_1_", StringComparison.Ordinal));
+        Assert.Contains(names, name => name.StartsWith("xl/media/rFileId_2_", StringComparison.Ordinal));
+
+        bool IsLeftAlone(string name) => PartsInsertSheetLeavesAlone.Contains(name)
+            || name.StartsWith("xl/media/rFileId_1_", StringComparison.Ordinal);
+
+        ZipEntryCompression.AssertCompressedAs(zip, name => IsLeftAlone(name) ? fileLevel : expectedInsertLevel);
+    }
+
+    /// <summary>
+    /// InsertSheet replaces the content types to give them the configured level, but they keep the timestamp and the attributes they had, as when they were saved over in place:
+    /// a file written by Excel has 1980-01-01 on every entry, and rewriting them with the time of the insert would change metadata that has nothing to do with the level.
+    /// </summary>
+    /// <remarks>
+    /// The file is written by the exporter and given other values than the ones it would get: inserting into a file written by Excel would also do, but it leaves a state
+    /// behind in the process that makes the exports of the tests that run after it write an incomplete styles part.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InsertSheet_KeepsTheTimestampAndAttributes_OfTheContentTypes(bool useAsync)
+    {
+        var timestamp = new DateTime(2001, 2, 3, 4, 5, 6);
+        var attributes = unchecked((int)0x81A40000); // -rw-r--r--, as a file zipped on Linux has
+
+        var exporter = MiniExcelV2.Exporters.GetOpenXmlExporter();
+        var configuration = new OpenXmlConfiguration { FastMode = true };
+
+        using var stream = new MemoryStream();
+        exporter.Export(stream, SampleRows(5).ToList(), configuration: configuration);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var entry = archive.GetEntry("[Content_Types].xml")!;
+            entry.LastWriteTime = timestamp;
+            entry.ExternalAttributes = attributes;
+        }
+
+        AssertContentTypesMetadata(stream.ToArray(), "before the insert");
+
+        if (useAsync)
+            await exporter.InsertSheetAsync(stream, SampleRows(5).ToList(), "Added", configuration: configuration);
+        else
+            exporter.InsertSheet(stream, SampleRows(5).ToList(), "Added", configuration: configuration);
+
+        AssertContentTypesMetadata(stream.ToArray(), "after the insert");
+
+        void AssertContentTypesMetadata(byte[] zip, string when)
+        {
+            using var result = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read);
+            var entry = result.GetEntry("[Content_Types].xml")!;
+            Assert.True(timestamp == entry.LastWriteTime.DateTime, $"timestamp {when}: {entry.LastWriteTime.DateTime:s}, expected {timestamp:s}");
+            Assert.True(attributes == entry.ExternalAttributes, $"attributes {when}: 0x{entry.ExternalAttributes:X8}, expected 0x{attributes:X8}");
+        }
     }
 
     /// <summary>
