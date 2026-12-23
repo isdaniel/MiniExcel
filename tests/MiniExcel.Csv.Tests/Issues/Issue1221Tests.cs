@@ -12,6 +12,17 @@ public class Issue1221Tests
         await AssertColumnNames(["Id", "Name"], csv, hasHeaderRow: true);
     }
 
+    [Theory]
+    [InlineData(16384)]
+    [InlineData(16385)]
+    public async Task CsvHeadersAreNotLimitedToExcelColumnCount(int count)
+    {
+        var headers = Enumerable.Range(1, count).Select(i => $"Column{i}").ToArray();
+        var config = new CsvConfiguration { SplitFn = row => row.Split(',') };
+
+        await AssertColumnNames(headers, string.Join(",", headers), hasHeaderRow: true, config);
+    }
+
     [Fact]
     public async Task GetColumnNamesFromPathReturnsHeadersWhenFileHasOnlyHeaderRow()
     {

@@ -21,7 +21,12 @@ internal sealed partial class CsvReader : IMiniExcelReader
     }
 
     [CreateSyncVersion]
-    public async IAsyncEnumerable<IDictionary<string, object?>> QueryAsync(bool hasHeaderRow, string? sheetName, string startCell, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public IAsyncEnumerable<IDictionary<string, object?>> QueryAsync(bool hasHeaderRow, string? sheetName, string startCell, CancellationToken cancellationToken = default)
+        => QueryCoreAsync(hasHeaderRow, startCell, headerOnly: false, cancellationToken);
+
+    [CreateSyncVersion]
+    internal async IAsyncEnumerable<IDictionary<string, object?>> QueryCoreAsync(bool hasHeaderRow, string startCell, bool headerOnly,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -83,6 +88,16 @@ internal sealed partial class CsvReader : IMiniExcelReader
             {
                 if (firstRow)
                 {
+                    if (headerOnly)
+                    {
+                        // CSV headers can exceed Excel's column limit. Use the fields directly as keys.
+                        var headers = new Dictionary<string, object?>(read.Length);
+                        foreach (var field in read)
+                            headers[field ?? string.Empty] = null;
+                        yield return headers;
+                        yield break;
+                    }
+
                     firstRow = false;
                     for (int i = 0; i <= read.Length - 1; i++)
                         headRows.Add(i, read[i]);
