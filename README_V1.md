@@ -124,7 +124,7 @@ To run all benchmarks, use:
 ```bash
 git clone --recurse-submodules https://github.com/mini-software/MiniExcel.Benchmarks.git
 cd MiniExcel.Benchmarks
-dotnet run --project .\benchmarks\MiniExcel.Benchmarks -c Release -f net10.0 -- --filter "*" --join
+dotnet run --project ./benchmarks/MiniExcel.Benchmarks -c Release -f net10.0 -- --filter "*" --join
 ```
 
 You can find recorded benchmark results [here](https://github.com/mini-software/MiniExcel.Benchmarks/tree/main/benchmarks/results).
@@ -1693,7 +1693,7 @@ void Main()
 
 public static IEnumerable<T> Page<T>(IEnumerable<T> en, int pageSize, int page)
 {
-    return en.Skip(page * pageSize).Take(pageSize);
+    return en.Skip((page - 1) * pageSize).Take(pageSize);
 }
 ```
 
