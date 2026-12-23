@@ -71,8 +71,9 @@ internal class XMergeCell
     public int Width { get; internal set; }
     public int Height { get; internal set; }
 
+    // prefix is the bare prefix of the worksheet ("x"), or null when the sheet uses the default namespace
     public string ToXmlString(string? prefix)
-        => $"<{prefix}mergeCell ref=\"{CellReferenceConverter.GetAlphabeticalIndex(X1)}{Y1}:{CellReferenceConverter.GetAlphabeticalIndex(X2)}{Y2}\"/>";
+        => $"<{(string.IsNullOrEmpty(prefix) ? "" : prefix + ":")}mergeCell ref=\"{CellReferenceConverter.GetAlphabeticalIndex(X1)}{Y1}:{CellReferenceConverter.GetAlphabeticalIndex(X2)}{Y2}\"/>";
 }
 
 internal class XChildNode
