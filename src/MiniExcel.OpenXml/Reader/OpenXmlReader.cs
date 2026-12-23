@@ -829,7 +829,7 @@ internal partial class OpenXmlReader : IMiniExcelReader
                         maxRowIndex = row;
 
                         startCell = rs[0];
-                        endCell = rs[1];
+                        endCell = rs.Length > 1 ? rs[1] : rs[0];
 
                         break;
                     }
