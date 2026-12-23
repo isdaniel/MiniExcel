@@ -203,8 +203,9 @@ public class OpenXmlCompressionLevelTests
     }
 
     /// <summary>
-    /// InsertSheet replaces the content types to give them the configured level, but they keep the timestamp and the attributes they had, as when they were saved over in place:
-    /// a file written by Excel has 1980-01-01 on every entry, and rewriting them with the time of the insert would change metadata that has nothing to do with the level.
+    /// InsertSheet replaces the content types to give them the configured level, but they keep the metadata they had, as when they were saved over in place:
+    /// the timestamp, the attributes and the comment (the only metadata of a zip entry that can be written). A file written by Excel has 1980-01-01 on every entry,
+    /// and rewriting them with the time of the insert would change metadata that has nothing to do with the level.
     /// </summary>
     /// <remarks>
     /// The file is written by the exporter and given other values than the ones it would get: inserting into a file written by Excel would also do, but it leaves a state
@@ -213,10 +214,11 @@ public class OpenXmlCompressionLevelTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task InsertSheet_KeepsTheTimestampAndAttributes_OfTheContentTypes(bool useAsync)
+    public async Task InsertSheet_KeepsTheMetadata_OfTheContentTypes(bool useAsync)
     {
         var timestamp = new DateTime(2001, 2, 3, 4, 5, 6);
         var attributes = unchecked((int)0x81A40000); // -rw-r--r--, as a file zipped on Linux has
+        const string comment = "comment of the content types";
 
         var exporter = MiniExcelV2.Exporters.GetOpenXmlExporter();
         var configuration = new OpenXmlConfiguration { FastMode = true };
@@ -228,6 +230,7 @@ public class OpenXmlCompressionLevelTests
             var entry = archive.GetEntry("[Content_Types].xml")!;
             entry.LastWriteTime = timestamp;
             entry.ExternalAttributes = attributes;
+            entry.Comment = comment;
         }
 
         AssertContentTypesMetadata(stream.ToArray(), "before the insert");
@@ -245,6 +248,7 @@ public class OpenXmlCompressionLevelTests
             var entry = result.GetEntry("[Content_Types].xml")!;
             Assert.True(timestamp == entry.LastWriteTime.DateTime, $"timestamp {when}: {entry.LastWriteTime.DateTime:s}, expected {timestamp:s}");
             Assert.True(attributes == entry.ExternalAttributes, $"attributes {when}: 0x{entry.ExternalAttributes:X8}, expected 0x{attributes:X8}");
+            Assert.True(comment == entry.Comment, $"comment {when}: '{entry.Comment}', expected '{comment}'");
         }
     }
 

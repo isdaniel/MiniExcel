@@ -665,24 +665,50 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
         cancellationToken.ThrowIfCancellationRequested();
 
         // Replace the entry, as InsertSheet does with its other rewritten parts: an entry saved over in place keeps the compression it was first written with, so it would ignore the configured level.
-        // The new entry keeps the timestamp and the attributes of the old one, which saving over it did not change.
-        var lastWriteTime = contentTypesZipEntry.LastWriteTime;
-#if NET
-        var externalAttributes = contentTypesZipEntry.ExternalAttributes;
-#endif
+        // The new entry keeps what saving over the old one did not change.
+        var metadata = new ZipEntryMetadata(contentTypesZipEntry);
 
         // Past this point nothing may be cancelled: with the old content types deleted, a cancellation would leave the archive without a complete [Content_Types].xml, so the calls below take no token.
         contentTypesZipEntry.Delete();
         var newEntry = _archive.CreateEntry(ExcelFileNames.ContentTypes, _compressionLevel);
-        newEntry.LastWriteTime = lastWriteTime;
-#if NET
-        newEntry.ExternalAttributes = externalAttributes;
-#endif
+        metadata.ApplyTo(newEntry);
 
         var newStream = await newEntry.OpenAsync(CancellationToken.None).ConfigureAwait(false);
         await using var disposableNewStream = newStream.ConfigureAwait(false);
         // 81920 is the default buffer size of Stream.CopyTo. It is given only to pass a token: CA2016 asks for one, and netstandard2.0 has no CopyToAsync(Stream, CancellationToken).
         await newContentTypes.CopyToAsync(newStream, 81920, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The metadata of a zip entry that its public API lets us write: the timestamp and, where the runtime has them (not netstandard2.0), the attributes and the comment.
+    /// A new entry has the time of its creation and neither attributes nor comment, so an entry that is replaced takes them from the one it replaces.
+    /// The extra fields that some tools add to an entry cannot be reached, and are not kept; a comment that is not UTF-8 cannot be read back as it was, and comes out garbled.
+    /// </summary>
+    private readonly struct ZipEntryMetadata
+    {
+        private readonly DateTimeOffset _lastWriteTime;
+#if NET
+        private readonly int _externalAttributes;
+        private readonly string _comment;
+#endif
+
+        public ZipEntryMetadata(ZipArchiveEntry entry)
+        {
+            _lastWriteTime = entry.LastWriteTime;
+#if NET
+            _externalAttributes = entry.ExternalAttributes;
+            _comment = entry.Comment;
+#endif
+        }
+
+        public void ApplyTo(ZipArchiveEntry entry)
+        {
+            entry.LastWriteTime = _lastWriteTime;
+#if NET
+            entry.ExternalAttributes = _externalAttributes;
+            entry.Comment = _comment;
+#endif
+        }
     }
 
     [CreateSyncVersion]
