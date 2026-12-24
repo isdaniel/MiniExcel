@@ -154,6 +154,22 @@ public class ColumnDropDownTests
         public string Text { get; set; } = "";
     }
 
+    // A cell can hold a combination of the members, which a single-choice list cannot offer
+    [Flags]
+    public enum Permissions
+    {
+        None = 0,
+        Read = 1,
+        Write = 2,
+        Execute = 4
+    }
+
+    public class PermissionsRow
+    {
+        [MiniExcelColumn(DropDown = true)]
+        public Permissions Access { get; set; }
+    }
+
     private static List<ReviewRow> Rows(int count) =>
     [
         .. Enumerable
@@ -428,6 +444,84 @@ public class ColumnDropDownTests
     }
 
     [Fact]
+    public void FlagsEnum_IsRejectedBecauseACombinationCannotBeChosenFromTheList()
+    {
+        using var file = AutoDeletingPath.Create();
+        var rows = new[] { new PermissionsRow { Access = Permissions.Read | Permissions.Write } };
+
+        var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, rows));
+
+        Assert.Equal(nameof(PermissionsRow.Access), ex.InvalidProperty?.Name);
+    }
+
+    [Fact]
+    public void ColumnWithACustomFormatter_IsRejectedBecauseTheCellsWouldNotMatchTheList()
+    {
+        using var file = AutoDeletingPath.Create();
+        var configuration = new OpenXmlConfiguration
+        {
+            DynamicColumns =
+            [
+                new DynamicExcelColumn(nameof(PlainRow.Active))
+                {
+                    DropDown = true,
+                    CustomFormatter = value => value is true ? "Yes" : "No"
+                }
+            ]
+        };
+
+        var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, new[] { new PlainRow { Active = true } }, configuration: configuration));
+
+        Assert.Equal(nameof(PlainRow.Active), ex.InvalidProperty?.Name);
+        Assert.Contains("CustomFormatter", ex.Message);
+    }
+
+    [Fact]
+    public void ColumnWithACustomFormatter_IsExportedAsBeforeWhenItDoesNotOptIn()
+    {
+        using var file = AutoDeletingPath.Create();
+        var configuration = new OpenXmlConfiguration
+        {
+            DynamicColumns = [new DynamicExcelColumn(nameof(PlainRow.Active)) { CustomFormatter = value => value is true ? "Yes" : "No" }]
+        };
+
+        _exporter.Export(file.FilePath, new[] { new PlainRow { Name = "a", Active = true } }, configuration: configuration);
+
+        Assert.Null(ReadSheet(file.FilePath).Element(Ns + "dataValidations"));
+        using var workbook = new XLWorkbook(file.FilePath);
+        Assert.Equal("Yes", workbook.Worksheet(1).Cell("C2").GetString());
+    }
+
+    [Fact]
+    public void ColumnThatIsNeitherEnumNorBool_IsIgnoredEvenWithACustomFormatter()
+    {
+        using var file = AutoDeletingPath.Create();
+        var configuration = new OpenXmlConfiguration
+        {
+            DynamicColumns = [new DynamicExcelColumn(nameof(PlainRow.Name)) { DropDown = true, CustomFormatter = value => $"{value}!" }]
+        };
+
+        _exporter.Export(file.FilePath, new[] { new PlainRow { Name = "a" } }, configuration: configuration);
+
+        Assert.Null(ReadSheet(file.FilePath).Element(Ns + "dataValidations"));
+    }
+
+    [Fact]
+    public void DynamicExcelColumn_ReplacesTheAttributeOfTheSameProperty()
+    {
+        using var file = AutoDeletingPath.Create();
+        var configuration = new OpenXmlConfiguration
+        {
+            // DropDown is set by the attribute of ReviewRow.Result, but this column replaces the attribute as a whole
+            DynamicColumns = [new DynamicExcelColumn(nameof(ReviewRow.Result)) { Width = 30 }]
+        };
+
+        _exporter.Export(file.FilePath, Rows(2), configuration: configuration);
+
+        Assert.Null(ReadSheet(file.FilePath).Element(Ns + "dataValidations"));
+    }
+
+    [Fact]
     public void ColumnThatIsNeitherEnumNorBool_IsIgnored()
     {
         using var file = AutoDeletingPath.Create();
@@ -465,6 +559,24 @@ public class ColumnDropDownTests
         table.Rows.Add(Status.Satisfactory);
 
         _exporter.Export(file.FilePath, table, configuration: configuration);
+
+        Assert.Null(ReadSheet(file.FilePath).Element(Ns + "dataValidations"));
+    }
+
+    [Fact]
+    public void DataReaderColumn_IsIgnoredBecauseItsTypeIsNotKnown()
+    {
+        using var file = AutoDeletingPath.Create();
+        var configuration = new OpenXmlConfiguration
+        {
+            DynamicColumns = [new DynamicExcelColumn("Result") { DropDown = true }]
+        };
+        using var table = new DataTable();
+        table.Columns.Add("Result", typeof(Status));
+        table.Rows.Add(Status.Satisfactory);
+        using var reader = table.CreateDataReader();
+
+        _exporter.Export(file.FilePath, reader, configuration: configuration);
 
         Assert.Null(ReadSheet(file.FilePath).Element(Ns + "dataValidations"));
     }
