@@ -153,7 +153,7 @@ public partial class CsvImporter
                     var columnName = hasHeaderRow ? entry.Value?.ToString() : entry.Key;
                     if (columnName is { Length: > 0 }) // avoid #298 : Column '' does not belong to table
                     {
-                        var column = new DataColumn(columnName, typeof(object)) { Caption = columnName };
+                        var column = new DataColumn(columnName, typeof(object));
                         dt.Columns.Add(column);
                         columnDict.Add(entry.Key, columnName); //same column name throw exception???
                     }
