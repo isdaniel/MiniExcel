@@ -760,8 +760,10 @@ internal partial class OpenXmlTemplate
             }
         }
 
+        var nullKeys = new HashSet<string>();
         foreach (var item in rowInfo.CellIEnumerableValues)
         {
+            nullKeys.Clear();
             iEnumerableIndex++;
 
             rowXml.Clear()
@@ -841,6 +843,7 @@ internal partial class OpenXmlTemplate
 
             if (item is null)
             {
+                substXmlRow = ClearNullCells(substXmlRow, null, serializer);
                 substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, static _ => string.Empty);
             }
             else
@@ -869,6 +872,9 @@ internal partial class OpenXmlTemplate
                         cellValue = propInfo.GetValue(item);
                     }
 
+                    if (cellValue is null or DBNull)
+                        nullKeys.Add(key);
+
                     if (cellValue is null)
                         continue;
 
@@ -886,7 +892,7 @@ internal partial class OpenXmlTemplate
                     
                     replacements[key] = replacementValue;
                     if (cellValue is not byte[] && !isDictionaryBoolean)
-                        FlattenAndFormatValues(replacements, key, cellValue, _configuration.RecursivePropertiesMaxDepth, propInfo);
+                        FlattenAndFormatValues(replacements, nullKeys, key, cellValue, _configuration.RecursivePropertiesMaxDepth, propInfo);
 
                     rowXml.Replace($"@header{{{{{key}}}}}", replacementValue);
 
@@ -906,7 +912,7 @@ internal partial class OpenXmlTemplate
                     continue;
                 }
 
-                substXmlRow = rowXml.ToString();
+                substXmlRow = ClearNullCells(rowXml.ToString(), nullKeys, serializer);
                 substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, MatchDelegate);
                 var conditionalTouchesMarkup = !string.IsNullOrEmpty(newCellValue) && extract.AsSpan().IndexOfAny('<', '>') >= 0;
                 substXmlRow = RemoveEmptyCellValues(substXmlRow, canRemoveEmptyValuesDirectly && !conditionalTouchesMarkup);
@@ -1312,6 +1318,50 @@ internal partial class OpenXmlTemplate
         static bool IsNumber(Type type) => !type.IsEnum && Type.GetTypeCode(type) is >= TypeCode.SByte and <= TypeCode.Decimal;
     }
 
+    // Excel counts an empty inline string as a value. Keep the cell and its style, but omit the value and type.
+    private static bool TryClearCellValue(XElement cell, XElement value)
+    {
+        if (cell.Element(SpreadsheetNs + "f") is not null)
+            return false;
+
+        if (value.Name == SpreadsheetNs + "v" && value.Attributes().Any(a => !a.IsNamespaceDeclaration))
+            return false;
+
+        var content = value.Name == SpreadsheetNs + "t" ? value.Parent! : value;
+        if (content.Value != value.Value)
+            return false;
+
+        cell.Attribute("t")?.Remove();
+        content.Remove();
+        return true;
+    }
+
+    private string ClearNullCells(string rowXml, HashSet<string>? nullKeys, ScopedXmlSerializer serializer)
+    {
+        if (nullKeys?.Count == 0)
+            return rowXml;
+
+        // Check the original placeholders before substitution so literal text and explicit empty strings survive.
+        var rows = ParseRows(rowXml);
+        var changed = false;
+        foreach (var cell in rows.Elements(SpreadsheetNs + "row").Elements(SpreadsheetNs + "c"))
+        {
+            var value = cell.Element(SpreadsheetNs + "v") ?? cell.Element(SpreadsheetNs + "is")?.Element(SpreadsheetNs + "t");
+            if (value is null)
+                continue;
+
+            var text = value.Value;
+            var match = TemplateRegex.Match(text);
+            if (!match.Success || match.Length != text.Length)
+                continue;
+
+            if (nullKeys is null || nullKeys.Contains(match.Groups[1].Value))
+                changed |= TryClearCellValue(cell, value);
+        }
+
+        return changed ? serializer.SerializeContent(rows) : rowXml;
+    }
+
     private static void SetCellType(XElement cell, string type)
     {
         // Force inlineStr for strings
@@ -1650,6 +1700,9 @@ internal partial class OpenXmlTemplate
                             v?.SetValue(v.Value.Replace($"{{{{{formatText}}}}}", imageMarker));
                             continue;
                         }
+
+                        if (!isMultiMatch && resolvedValue is (null or DBNull) && v is not null && TryClearCellValue(cell, v))
+                            continue;
 
                         // Convert to string using invariant culture: if the current culture were to be set to de-DE or tr-TR
                         // a value such as the date "01.01.2021" would read as the number 1012021 once converted back to decimal,
