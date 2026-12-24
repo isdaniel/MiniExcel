@@ -12,7 +12,7 @@ internal partial class OpenXmlWriter
     private const string FillCellStyleIndex = "4";
     private const string TimeCellStyleIndex = "5";
 
-    // Excel rejects an inline list (a literal list in a data validation) longer than this
+    // The length Excel documents as the limit of an inline list (a literal list in a data validation). Excel does not always enforce it when it opens a file, but a longer list is not guaranteed to be accepted.
     private const int MaxInlineListLength = 255;
 
     private readonly Dictionary<string, string> _zipContentsMap = [];
@@ -25,7 +25,8 @@ internal partial class OpenXmlWriter
 
     /// <summary>
     /// The drop-down lists to write for the enum and bool columns that opted in, or null when there is none.
-    /// It is resolved before anything is written so that an invalid list fails the export early.
+    /// It is resolved as soon as the columns are known, so an invalid list fails the export before any row is written.
+    /// What the export has already created at that point (the file, the first entries of the archive) is not rolled back, as for any other mapping error.
     /// </summary>
     private static List<(int ColumnIndex, string Formula, bool AllowBlank)>? GetDropDownValidations(List<MiniExcelColumnMapping?> mappings)
     {
@@ -44,6 +45,7 @@ internal partial class OpenXmlWriter
     }
 
     /// <returns>The list as the formula Excel expects, or null when the column is neither an enum nor a bool</returns>
+    /// <exception cref="InvalidMappingException">The column is an enum or a bool, but cannot be offered as a list</exception>
     private static string? GetDropDownFormula(MiniExcelColumnMapping map)
     {
         var member = map.MemberAccessor.MemberInfo;
@@ -67,6 +69,14 @@ internal partial class OpenXmlWriter
             return null;
         }
 
+        // The cells of a [Flags] enum can hold a combination of members, which is not an item of the list
+        if (type.IsEnum && type.IsDefined(typeof(FlagsAttribute), false))
+            throw new InvalidMappingException($"DropDown on {member.Name} is not supported: {type.Name} is a [Flags] enum, and a combination of its members cannot be chosen from a single-choice list.", member.DeclaringType, member);
+
+        // The formatter turns the value of every cell into something else, but the list is made of the unformatted values
+        if (map.CustomFormatter is not null)
+            throw new InvalidMappingException($"DropDown on {member.Name} is not supported together with a CustomFormatter: the cells hold the formatted values, which the list does not offer.", member.DeclaringType, member);
+
         foreach (var item in items)
         {
             if (item.IndexOf(',') >= 0)
@@ -76,7 +86,7 @@ internal partial class OpenXmlWriter
         // A quote inside the quoted list is doubled
         var list = string.Join(",", items).Replace("\"", "\"\"");
         if (list.Length > MaxInlineListLength)
-            throw new InvalidMappingException($"DropDown on {member.Name} is not supported: its list is {list.Length} characters long, Excel allows {MaxInlineListLength} at most.", member.DeclaringType, member);
+            throw new InvalidMappingException($"DropDown on {member.Name} is not supported: its list is {list.Length} characters long, more than the {MaxInlineListLength} characters Excel documents for an inline list. Shorten the Description texts or remove DropDown.", member.DeclaringType, member);
 
         return $"\"{list}\"";
     }

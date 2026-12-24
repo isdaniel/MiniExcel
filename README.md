@@ -882,8 +882,11 @@ var exporter = MiniExcelV2.Exporters.GetOpenXmlExporter();
 exporter.Export("Book1.xlsx", rows);
 ```
 
-Only the enum and bool properties of a mapped type are affected, the setting is ignored on any other column.
-The export throws an `InvalidMappingException` when an item contains a comma, which separates the items of an Excel list, or when the list is longer than the 255 characters Excel documents for it.
+The drop-down covers the exported data rows, so rows added to the sheet later do not get one. The setting is ignored, without an error, on a column of any other type and on the columns of dictionary, `DataTable` and `IDataReader` sources, whose type is not known. A `DynamicExcelColumn` replaces the `MiniExcelColumn` attribute of its property as a whole, so set `DropDown = true` on it as well to keep the drop-down. The export throws an `InvalidMappingException` when the column cannot be offered as a single-choice list:
+
+- the enum is a `[Flags]` enum, whose combinations (e.g. `Read, Write`) are not items of the list
+- an item contains a comma, which separates the items of an Excel list
+- the list is longer than the 255 characters Excel documents for it (shorten the `Description` texts or remove `DropDown`)
 
 ### Fill Data To Excel Template <a name="docs-template" />
 
