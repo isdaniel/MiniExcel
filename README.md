@@ -14,8 +14,6 @@
 </div>
 
 
-<p align="center">English | <a href="README.zh-CN.md">简体中文</a></p>
-
 Luovell is a .NET library for reading and writing spreadsheets, filling Word templates, and generating PDFs or converting supported Office documents to PDF.
 
 ## What you can do
@@ -99,8 +97,7 @@ flowchart LR
 ## Documentation for AI agents
 
 - [llms.txt](./llms.txt) provides a short index of documentation and source code.
-- [llms-full.txt](./llms-full.txt) bundles the v1 and v2 guides and migration notes in one file.
-- [AGENTS.md](./AGENTS.md) explains the repository layout, build and test commands, and contribution conventions for coding agents.
+- [llms-full.txt](./llms-full.txt) bundles the complete usage guide in one file.
 
 ## Usage
 ### Installation
@@ -204,10 +201,7 @@ await exporter.ExportAsync(outputPath, values);
 
 ### Release Notes
 
-If you're migrating from a `1.x` version, please check the [upgrade notes](V2-Upgrade-Notes.md).
-You can still consult the old readme for version `1.x` [here](README_V1.md).
-
-You can check the full release notes [here](docs).
+You can check the full release notes on the [GitHub releases page](https://github.com/apache/luovell/releases).
 
 ### TODO
 

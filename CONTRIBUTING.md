@@ -1,88 +1,69 @@
-# Contributing to MiniExcel
+# Contributing to Apache Luovell
 
-Thank you for your enthusiasm and generosity in wanting to contribute to the project!
+Apache Luovell is an Apache Incubator project. Contributions are welcome under
+the terms of the Apache License 2.0 and are governed by the
+[ASF contributor agreements](https://www.apache.org/legal/contributor-agreements.html).
 
-We kindly ask you to follow the guidelines hereby specified. 
+## Report issues and propose changes
 
-## Reporting an issue
+Use the [issue tracker](https://github.com/apache/luovell/issues) to report bugs
+and request enhancements. Search existing issues before opening a new one.
 
-Bugs are tracked via [GitHub issues](https://github.com/mini-software/miniexcel/issues/).
-The issue template will help you on the way to create a new one:
+When reporting a bug, include:
 
-* Create an issue via the [issues list](https://github.com/mini-software/miniexcel/issues/new?template=bug_report.md)
-* Include the versions of MiniExcel that are affected
-* Specify the target framework and operating system
-* Describe the differences between the expected behaviour and the actual behaviour
-* Provide a minimum code sample that reproduces the issue
+- The affected Luovell version
+- The target framework and operating system
+- Expected and actual behavior
+- A minimal reproduction
+- Relevant logs or stack traces
 
-## Requesting a feature/enhancement
+Create or reference an issue before opening a pull request unless the change is
+purely editorial.
 
-Similarly, feature requests are also tracked via [GitHub](https://github.com/mini-software/miniexcel/issues/) issues.
-The issue template will help you on the way once again:
+## Set up the project
 
-* Create an issue via the [issues list](https://github.com/mini-software/MiniExcel/issues/new?template=feature_request.md) 
-* Explain your motivations for the feature to be included
-* Describe how the feature would work
-* Include workarounds where applicable
+Clone the repository and use a .NET SDK that supports the target frameworks in
+the solution. Restore dependencies and run the relevant tests:
 
-## Making a PR
+```sh
+dotnet restore Luovell.slnx
+dotnet test Luovell.slnx --no-restore
+```
 
-**Please do not open a PR that does not reference an issue**.
-* If an issue does not already exist please create one via the issues list 
-* Fork the repository and create a branch with a descriptive name
-* Attempt to make commits of logical units
-* Verify the solution builds successfully and all tests pass
-* Create the PR making sure:
-    * It references the issue addressed by the PR
-    * Unit tests for the changes have been added
-    * Documentation has been updated where necessary
+## Submit a pull request
 
-### Pull request reviews
+- Create a focused branch with a descriptive name
+- Keep commits logically grouped and avoid unrelated changes
+- Add or update tests for behavior changes
+- Update documentation for public API or workflow changes
+- Run the relevant build and tests before submitting
+- Reference the related issue in the pull request description
 
 PRs targeting `master` have no fixed minimum approval count. Maintainers can
 request reviewers directly on GitHub and should seek review for high-impact
 changes, including public API changes, architecture changes, and breaking
 changes. Existing branch protections still apply.
 
-## Test and benchmark dependencies
+## Test dependencies
 
-The default solution and regular unit tests do not reference EPPlus or NPOI.
-OpenXML regression tests use ClosedXML 0.105.0 (MIT) and direct package/XML
-assertions. The xUnit 2.9.3 test framework is licensed under Apache-2.0.
-The SQLite-backed reader/insertion tests use Microsoft.Data.Sqlite 10.0.16
-(MIT); its transitive SQLitePCLRaw 2.1.14 packages are Apache-2.0 and the
-bundled SQLite engine is public domain. Microsoft.Data.Sqlite is referenced
-only by the test projects, not by production projects or production NuGet
-packages.
-These license declarations are from the pinned NuGet packages; this is not a
-blanket compliance assessment of every transitive dependency or test fixture.
+The default solution and regular tests do not reference EPPlus or NPOI.
+OpenXML regression tests use ClosedXML 0.105.0 under the MIT license and
+Microsoft.Data.Sqlite 10.0.16 under the MIT license. The SQLite transitive
+dependencies include SQLitePCLRaw 2.1.14 under the Apache 2.0 license and a
+public-domain SQLite engine.
 
-All benchmarks, input data, historical results, and the benchmark workflow
-are maintained separately in
-[mini-software/MiniExcel.Benchmarks](https://github.com/mini-software/MiniExcel.Benchmarks).
-The benchmark repository pins MiniExcel source as a Git submodule. No benchmark
-project is referenced by this solution, production packages, or regular
-CI/release builds, and benchmark sources are not part of this repository's
-new source-release archives.
+These declarations describe pinned test dependencies rather than a blanket
+compliance assessment of every transitive dependency or test fixture.
 
-EPPlus 7.7.3 and NPOI 2.8.0 are used only by the optional comparison project
-in that repository. Its
-[instructions](https://github.com/mini-software/MiniExcel.Benchmarks/tree/main/benchmarks/MiniExcel.ComparisonBenchmarks)
-describe the package licenses and explicit opt-in requirements. Moving a
-dependency to another repository does not waive its license conditions.
-Confirm the intended usage and ASF source/binary release contents with mentors
-during incubation. Historical tags and archives are unchanged by this move.
+## AI-assisted contributions
 
-## AI Usage
+AI assistance is permitted. Contributors remain responsible for reviewing,
+testing, and understanding every submitted change, including its security,
+licensing, and compatibility implications.
 
-The use of AI agents is allowed for generating bugfixes, unit tests and documentation.
-Please make sure to review all AI contributions submitted on your behalf.
+## Communication
 
-We kindly ask you to refrain from using AI to generate new features, 
-as it becomes increasingly difficult and time-consuming for the maintainers to review them, integrate them appropriately into the codebase, and ultimately maintain them indefinitely.
-
-## Questions?
-
-Feel free to open a discussion or contact the maintainers directly via email if you have further inquiries.
-
-Finally, when contributing please keep in mind our [Code of Conduct](CODE_OF_CONDUCT.md).
+Use GitHub issues for tracked work and
+[GitHub Discussions](https://github.com/apache/luovell/discussions) for broader
+questions. Project mailing-list details are available through the
+[Apache Luovell website](https://luovell.apache.org/).

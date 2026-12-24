@@ -1,27 +1,19 @@
-# MiniExcel
+# Apache Luovell
 
-> MiniExcel is a .NET library for streaming XLSX and CSV data. It reads and writes rows, maps them to typed models or dictionaries, and fills XLSX templates.
-
-The main branch documents the v2 API (`MiniExcelLib.MiniExcelV2`). Use the v1 guide for the static `MiniExcelLibs.MiniExcel` API. Check the installed NuGet version before choosing examples or suggesting a migration.
+> Apache Luovell is a .NET document toolkit for reading and writing spreadsheets, filling Word templates, and generating or converting PDF documents.
 
 ## Documentation
 
-- [Full documentation bundle](https://raw.githubusercontent.com/mini-software/MiniExcel/master/llms-full.txt): Single-file copy of the v2 and v1 usage guides, migration notes, and contributor entry points.
-- [v2 usage guide](https://github.com/mini-software/MiniExcel/blob/master/README.md): Installation, import, export, templates, editing, mapping, CSV, and FAQ.
-- [v1 usage guide](https://github.com/mini-software/MiniExcel/blob/master/README_V1.md): Examples for the original static API.
-- [v2 upgrade notes](https://github.com/mini-software/MiniExcel/blob/master/V2-Upgrade-Notes.md): Namespaces, compatibility, streaming, and changed options.
-- [MiniExcel on NuGet](https://www.nuget.org/packages/MiniExcel): Published package versions and dependencies.
+- [Full documentation bundle](https://raw.githubusercontent.com/apache/luovell/master/llms-full.txt): Expanded project and development guide.
+- [Project guide](https://github.com/apache/luovell/blob/master/README.md): Installation, usage, and module examples.
+- [Contributing](https://github.com/apache/luovell/blob/master/CONTRIBUTING.md): Contribution and testing workflow.
+- [Releases](https://github.com/apache/luovell/releases): Published versions and release notes.
+- [Apache Luovell on NuGet](https://www.nuget.org/packages/Apache.Luovell): Unified package.
 
 ## Repository
 
-- [Agent instructions](https://github.com/mini-software/MiniExcel/blob/master/AGENTS.md): Repository layout, generated sync methods, tests, and documentation conventions.
-- [Contributing](https://github.com/mini-software/MiniExcel/blob/master/CONTRIBUTING.md): Contribution workflow and AI usage policy.
-- [Source](https://github.com/mini-software/MiniExcel/tree/master/src): Core providers, XLSX, CSV, fluent mapping, and legacy facade.
-- [Tests](https://github.com/mini-software/MiniExcel/tree/master/tests): XLSX and CSV test projects and fixtures.
-
-## Optional
-
-- [简体中文文档](https://github.com/mini-software/MiniExcel/blob/master/README.zh-CN.md): Simplified Chinese guide.
-- [繁體中文文件](https://github.com/mini-software/MiniExcel/blob/master/README.zh-Hant.md): Traditional Chinese guide.
-- [Sample applications](https://github.com/mini-software/MiniExcel/tree/master/samples): Minimal APIs and Blazor examples.
-- [Benchmarks](https://github.com/mini-software/MiniExcel.Benchmarks): Separate repository for performance comparisons.
+- [Source](https://github.com/apache/luovell/tree/master/src): Library and package projects.
+- [Tests](https://github.com/apache/luovell/tree/master/tests): Test projects and fixtures.
+- [Samples](https://github.com/apache/luovell/tree/master/samples): Example applications.
+- [Issues](https://github.com/apache/luovell/issues): Bug reports and change requests.
+- [Discussions](https://github.com/apache/luovell/discussions): Community questions and design discussion.
