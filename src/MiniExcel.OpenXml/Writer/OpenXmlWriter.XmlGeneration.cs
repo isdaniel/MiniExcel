@@ -1,3 +1,4 @@
+using MiniExcelLib.Core.Exceptions;
 using static MiniExcelLib.Core.Helpers.ImageHelper;
 
 namespace MiniExcelLib.OpenXml.Writer;
@@ -10,9 +11,90 @@ internal partial class OpenXmlWriter
     private const string DateCellStyleIndex = "3";
     private const string FillCellStyleIndex = "4";
     private const string TimeCellStyleIndex = "5";
-    
+
+    // Excel rejects an inline list (a literal list in a data validation) longer than this
+    private const int MaxInlineListLength = 255;
+
     private readonly Dictionary<string, string> _zipContentsMap = [];
     private readonly Dictionary<string, int> _sharedStrings = [];
+
+    /// <summary>
+    /// The text a cell holds for an enum member, which is also what the drop-down offers and what the reader maps back to the member.
+    /// </summary>
+    private static string GetEnumMemberText(FieldInfo member) => member.GetCustomAttribute<DescriptionAttribute>()?.Description ?? member.Name;
+
+    /// <summary>
+    /// The drop-down lists to write for the enum and bool columns that opted in, or null when there is none.
+    /// It is resolved before anything is written so that an invalid list fails the export early.
+    /// </summary>
+    private static List<(int ColumnIndex, string Formula, bool AllowBlank)>? GetDropDownValidations(List<MiniExcelColumnMapping?> mappings)
+    {
+        List<(int, string, bool)>? validations = null;
+
+        for (var i = 0; i < mappings.Count; i++)
+        {
+            if (mappings[i] is not { ExcelDropDown: true } map || GetDropDownFormula(map) is not { } formula)
+                continue;
+
+            validations ??= [];
+            validations.Add((i + 1, formula, map.Nullable));
+        }
+
+        return validations;
+    }
+
+    /// <returns>The list as the formula Excel expects, or null when the column is neither an enum nor a bool</returns>
+    private static string? GetDropDownFormula(MiniExcelColumnMapping map)
+    {
+        var member = map.MemberAccessor.MemberInfo;
+        var type = map.ExcludeNullableType;
+        var items = new List<string>();
+
+        if (type == typeof(bool))
+        {
+            items.Add("TRUE");
+            items.Add("FALSE");
+        }
+        else if (type.IsEnum)
+        {
+            foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Static))
+            {
+                items.Add(GetEnumMemberText(field));
+            }
+        }
+        else
+        {
+            return null;
+        }
+
+        foreach (var item in items)
+        {
+            if (item.IndexOf(',') >= 0)
+                throw new InvalidMappingException($"DropDown on {member.Name} is not supported: the item \"{item}\" contains a comma, which separates the items of an Excel inline list.", member.DeclaringType, member);
+        }
+
+        // A quote inside the quoted list is doubled
+        var list = string.Join(",", items).Replace("\"", "\"\"");
+        if (list.Length > MaxInlineListLength)
+            throw new InvalidMappingException($"DropDown on {member.Name} is not supported: its list is {list.Length} characters long, Excel allows {MaxInlineListLength} at most.", member.DeclaringType, member);
+
+        return $"\"{list}\"";
+    }
+
+    private static string GetDataValidations(List<(int ColumnIndex, string Formula, bool AllowBlank)> validations, int firstRowIndex, int lastRowIndex)
+    {
+        var sb = new StringBuilder();
+        sb.Append(WorksheetXml.StartDataValidations(validations.Count));
+
+        foreach (var (columnIndex, formula, allowBlank) in validations)
+        {
+            var sqref = $"{CellReferenceConverter.GetCellFromCoordinates(columnIndex, firstRowIndex)}:{CellReferenceConverter.GetCellFromCoordinates(columnIndex, lastRowIndex)}";
+            sb.Append(WorksheetXml.ListValidation(sqref, formula, allowBlank));
+        }
+
+        sb.Append(WorksheetXml.EndDataValidations);
+        return sb.ToString();
+    }
     
     private IEnumerable<(SheetDto Sheet, object? Data)> GetSheets()
     {
@@ -197,10 +279,7 @@ internal partial class OpenXmlWriter
             var name = Enum.GetName(type, value);
 
             if (!string.IsNullOrEmpty(name))
-            {
-                var descAttr = type.GetField(name)?.GetCustomAttribute<DescriptionAttribute>();
-                description = descAttr?.Description ?? name;
-            }
+                description = type.GetField(name) is { } field ? GetEnumMemberText(field) : name;
 
             description ??= value.ToString();
             return (RegularCellStyleIndex, GetStringType(), description);

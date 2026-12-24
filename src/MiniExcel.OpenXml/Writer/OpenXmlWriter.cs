@@ -252,7 +252,9 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
             }
 
             _sheetStyleBuilderContext.UpdateFormatIds(mappings);
-            
+
+            var dropDowns = GetDropDownValidations(mappings!);
+
             int maxRowIndex;
             var maxColumnIndex = mappings.Count(x => x is not { ExcelIgnoreColumn: true });
             long dimensionPlaceholderPostition = 0;
@@ -336,6 +338,13 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
             if (_configuration.AutoFilter)
             {
                 await writer.WriteAsync(WorksheetXml.Autofilter(GetDimensionRef(maxRowIndex, maxColumnIndex)), cancellationToken).ConfigureAwait(false);
+            }
+
+            // The rows are known only now, and the element has to follow autoFilter and precede drawing
+            var firstDataRowIndex = _printHeader ? 2 : 1;
+            if (dropDowns is not null && maxRowIndex >= firstDataRowIndex)
+            {
+                await writer.WriteAsync(GetDataValidations(dropDowns, firstDataRowIndex, maxRowIndex), cancellationToken).ConfigureAwait(false);
             }
 
             await writer.WriteAsync(WorksheetXml.Drawing(_currentSheetIndex), cancellationToken).ConfigureAwait(false);

@@ -12,6 +12,11 @@ public class MiniExcelColumnAttribute : MiniExcelAttributeBase
     public bool Hidden { get; set; }
     public bool Ignore { get; set; }
 
+    /// <summary>
+    /// Writes the allowed values of an enum or bool column as an Excel drop-down list (data validation) over its data rows.
+    /// </summary>
+    public bool DropDown { get; set; }
+
     internal int FormatId { get; private set; } = -1;
     public double Width { get; set; } = 8.42857143;
     public ColumnType Type { get; set; } = ColumnType.Value;
