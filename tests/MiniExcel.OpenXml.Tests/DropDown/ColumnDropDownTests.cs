@@ -65,6 +65,59 @@ public class ColumnDropDownTests
         [Description("12345")] Second
     }
 
+    // A member with an empty text would be an empty item of the list, and Excel rejects the empty cell of that member against its own list
+    public enum WithEmptyText
+    {
+        Active,
+        [Description("")] Blank,
+        Other
+    }
+
+    public enum WithBlankText
+    {
+        Active,
+        [Description("   ")] Blank
+    }
+
+    // The reader maps the text "Done" back to the first member that has it, which is Pending
+    public enum WithTextOfAnotherMember
+    {
+        [Description("Done")] Pending,
+        Done
+    }
+
+    public enum WithSameDescription
+    {
+        [Description("Other")] First,
+        [Description("Other")] Second
+    }
+
+    // Members that share a value are one choice, whatever their names or texts
+    public enum WithAliases
+    {
+        First = 1,
+        Alias = 1,
+        Second = 2
+    }
+
+    public enum WithAliasesOfTheSameText
+    {
+        [Description("Same")] First = 1,
+        [Description("Same")] Alias = 1,
+        Second = 2
+    }
+
+    public class DropDownRow<T>
+    {
+        [MiniExcelColumn(DropDown = true)]
+        public T? Value { get; set; }
+    }
+
+    public class NoDropDownRow<T>
+    {
+        public T? Value { get; set; }
+    }
+
     public class ReviewRow
     {
         public string Name { get; set; } = "";
@@ -441,6 +494,87 @@ public class ColumnDropDownTests
         var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, new[] { new WithCommaRow { Value = WithComma.Other } }));
 
         Assert.Equal(nameof(WithCommaRow.Value), ex.InvalidProperty?.Name);
+    }
+
+    [Fact]
+    public void MemberWithAnEmptyDescription_IsRejectedEvenWhenNoRowUsesIt()
+    {
+        using var file = AutoDeletingPath.Create();
+        var rows = new[] { new DropDownRow<WithEmptyText> { Value = WithEmptyText.Active } };
+
+        var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, rows));
+
+        Assert.Equal(nameof(DropDownRow<WithEmptyText>.Value), ex.InvalidProperty?.Name);
+        Assert.Contains(nameof(WithEmptyText.Blank), ex.Message);
+    }
+
+    [Fact]
+    public void MemberWithABlankDescription_IsRejected()
+    {
+        using var file = AutoDeletingPath.Create();
+        var rows = new[] { new DropDownRow<WithBlankText> { Value = WithBlankText.Active } };
+
+        var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, rows));
+
+        Assert.Contains(nameof(WithBlankText.Blank), ex.Message);
+    }
+
+    [Fact]
+    public void MemberWithTheTextOfAnotherMember_IsRejectedBecauseThePickedItemWouldReadBackAsTheFirst()
+    {
+        using var file = AutoDeletingPath.Create();
+        var rows = new[] { new DropDownRow<WithTextOfAnotherMember> { Value = WithTextOfAnotherMember.Done } };
+
+        var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, rows));
+
+        Assert.Equal(nameof(DropDownRow<WithTextOfAnotherMember>.Value), ex.InvalidProperty?.Name);
+        Assert.Contains(nameof(WithTextOfAnotherMember.Pending), ex.Message);
+        Assert.Contains(nameof(WithTextOfAnotherMember.Done), ex.Message);
+    }
+
+    [Fact]
+    public void MembersWithTheSameDescriptionAndDifferentValues_AreRejected()
+    {
+        using var file = AutoDeletingPath.Create();
+        var rows = new[] { new DropDownRow<WithSameDescription> { Value = WithSameDescription.First } };
+
+        var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, rows));
+
+        Assert.Contains("\"Other\"", ex.Message);
+    }
+
+    [Fact]
+    public void MembersThatShareAValue_AreOneChoiceAndStayOnTheList()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, new[] { new DropDownRow<WithAliases> { Value = WithAliases.Second } });
+
+        // Picking an alias reads back as the same value, so every name stays available
+        Assert.Equal("\"First,Alias,Second\"", Formula(Assert.Single(Validations(file.FilePath))));
+    }
+
+    [Fact]
+    public void MembersThatShareAValueAndATextAreOfferedOnce()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, new[] { new DropDownRow<WithAliasesOfTheSameText> { Value = WithAliasesOfTheSameText.Second } });
+
+        Assert.Equal("\"Same,Second\"", Formula(Assert.Single(Validations(file.FilePath))));
+    }
+
+    [Fact]
+    public void EnumsThatWouldBeRejected_AreExportedAsBeforeWhenTheColumnDoesNotOptIn()
+    {
+        using var file = AutoDeletingPath.Create();
+        var path = file.FilePath;
+
+        _exporter.Export(path, new[] { new NoDropDownRow<WithEmptyText> { Value = WithEmptyText.Active } });
+        Assert.Empty(Validations(path));
+
+        _exporter.Export(path, new[] { new NoDropDownRow<WithTextOfAnotherMember> { Value = WithTextOfAnotherMember.Done } }, overwriteFile: true);
+        Assert.Empty(Validations(path));
     }
 
     [Fact]
