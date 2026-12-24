@@ -59,9 +59,27 @@ internal partial class OpenXmlWriter
         }
         else if (type.IsEnum)
         {
+            var itemOwners = new Dictionary<string, FieldInfo>();
+
             foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Static))
             {
-                items.Add(GetEnumMemberText(field));
+                var text = GetEnumMemberText(field);
+
+                // Excel marks the cell of such a member as invalid against its own list, and the reader cannot map an empty cell back to it
+                if (string.IsNullOrWhiteSpace(text))
+                    throw new InvalidMappingException($"DropDown on {member.Name} is not supported: the member {type.Name}.{field.Name} has an empty text (its Description is empty or blank), which cannot be offered as an item of the list.", member.DeclaringType, member);
+
+                if (itemOwners.TryGetValue(text, out var owner))
+                {
+                    // The reader maps a text back to the first member that has it, so the other one could never be picked. Members that share a value (aliases) are the same choice.
+                    if (!Equals(owner.GetRawConstantValue(), field.GetRawConstantValue()))
+                        throw new InvalidMappingException($"DropDown on {member.Name} is not supported: the members {type.Name}.{owner.Name} and {type.Name}.{field.Name} have different values but the same text \"{text}\", so a picked item could not be read back as the member it was meant for.", member.DeclaringType, member);
+
+                    continue;
+                }
+
+                itemOwners.Add(text, field);
+                items.Add(text);
             }
         }
         else
