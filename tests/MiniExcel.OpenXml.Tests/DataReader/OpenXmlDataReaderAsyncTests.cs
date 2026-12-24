@@ -153,6 +153,31 @@ public class OpenXmlDataReaderAsyncTests
         Assert.False(await reader.NextResultAsync());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NextResultAsync_PreservesFirstRowAndClearsColumnsOnEmptyResult(bool useAsyncReader)
+    {
+        var path = PathHelper.GetFile("xlsx/TestMultiSheet.xlsx");
+        // Only the first two sheets reach row 12.
+        await using var reader = useAsyncReader
+            ? await _excelImporter.GetAsyncDataReader(path, startCell: "A12")
+            : _excelImporter.GetDataReader(path, startCell: "A12");
+
+        Assert.True(await reader.ReadAsync());
+        Assert.False(await reader.ReadAsync());
+
+        Assert.True(await reader.NextResultAsync());
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(1d, reader.GetValue(0));
+        Assert.False(await reader.ReadAsync());
+
+        Assert.True(await reader.NextResultAsync());
+        Assert.Equal(0, reader.FieldCount);
+        Assert.Empty(reader.GetSchemaTable().Rows);
+        Assert.False(await reader.ReadAsync());
+    }
+
     [Fact]
     public async Task GetDataReader_ReadSyncFromAsync_ThrowsException()
     {
