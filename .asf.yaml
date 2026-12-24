@@ -19,15 +19,23 @@
 
 github:
   description: >-
-    Luovell is a .NET library for stream reading and writing spreadsheets,
-    filling Word templates, and converting Office to PDF.
+    Apache Luovell is a .NET toolkit for Excel, Word, and PDF documents.
+  homepage: https://luovell.apache.org/
   labels:
+    - apache
+    - csharp
     - csv
+    - documents
+    - docx
+    - dotnet
     - excel
     - excel-report
+    - luovell
     - miniexcel
+    - office
     - openxml
     - pdf
+    - powerpoint
     - word
     - xlsx
   features:
