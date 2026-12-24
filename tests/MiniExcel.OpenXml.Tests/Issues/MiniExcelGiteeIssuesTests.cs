@@ -1,5 +1,6 @@
 using MiniExcelLib.OpenXml.Tests.Utils;
 using MiniExcelLib.Tests.Common.Utils;
+using XLWorkbook = ClosedXML.Excel.XLWorkbook;
 
 namespace MiniExcelLib.OpenXml.Tests.Issues;
 
@@ -325,5 +326,60 @@ public class MiniExcelGiteeIssuesTests
             Assert.Contains("drawing r:id=\"rDrawing2\"", SheetHelper.GetZipFileContent(path, "xl/worksheets/sheet2.xml"));
             Assert.Contains("../drawings/drawing2.xml", SheetHelper.GetZipFileContent(path, "xl/worksheets/_rels/sheet2.xml.rels"));
         }
+    }
+
+    // https://gitee.com/dotnetchina/MiniExcel/issues/ICIURS (https://github.com/apache/luovell/issues/1125)
+    [Fact]
+    public void TestIssueICIURS()
+    {
+        using var template = new MemoryStream();
+        using (var workbook = new XLWorkbook())
+        {
+            var sheet = workbook.AddWorksheet("Sheet1");
+            sheet.Cell("A1").Value = "data1";
+            sheet.Cell("A2").Value = "Name";
+            sheet.Cell("B2").Value = "Age";
+            sheet.Cell("A3").Value = "{{Data1.Name}}";
+            sheet.Cell("B3").Value = "{{Data1.Age}}";
+            sheet.Cell("A5").Value = "data2";
+            sheet.Cell("A6").Value = "Name";
+            sheet.Cell("B6").Value = "Age";
+            sheet.Cell("A7").Value = "{{Data2.Name}}";
+            sheet.Cell("B7").Value = "{{Data2.Age}}";
+            workbook.SaveAs(template);
+        }
+
+        var data1 = new List<Dictionary<string, object>>
+        {
+            new() { { "Name", "Zhang San" } },
+            new() { { "Name", "Li Si" }, { "Age", 18 } }
+        };
+        var data2 = new List<Dictionary<string, object>>
+        {
+            new() { { "Name", "Li Si" }, { "Age", 18 } },
+            new() { { "Name", "Zhang San" } }
+        };
+        var values = new Dictionary<string, object>
+        {
+            { "Data1", data1 },
+            { "Data2", data2 }
+        };
+
+        using var filled = new MemoryStream();
+        _excelTemplater.FillTemplate(filled, template, values);
+
+        filled.Seek(0, SeekOrigin.Begin);
+        using var output = new XLWorkbook(filled);
+        var result = output.Worksheet(1);
+
+        Assert.Equal("Zhang San", result.Cell("A3").GetString());
+        Assert.Equal("", result.Cell("B3").GetString());
+        Assert.Equal("Li Si", result.Cell("A4").GetString());
+        Assert.Equal(18, result.Cell("B4").GetDouble());
+
+        Assert.Equal("Li Si", result.Cell("A8").GetString());
+        Assert.Equal(18, result.Cell("B8").GetDouble());
+        Assert.Equal("Zhang San", result.Cell("A9").GetString());
+        Assert.Equal("", result.Cell("B9").GetString());
     }
 }

@@ -1,4 +1,5 @@
-﻿using MiniExcelLib.OpenXml.Picture;
+﻿using ClosedXML.Excel;
+using MiniExcelLib.OpenXml.Picture;
 using MiniExcelLib.OpenXml.Tests.Utils;
 using MiniExcelLib.Tests.Common.Utils;
 
@@ -962,5 +963,46 @@ public class MiniExcelTemplateAsyncTests
         await MiniExcelV2.Exporters.GetOpenXmlExporter().ExportAsync(path.ToString(), Array.Empty<Dictionary<string, object>>());
 
         await _excelTemplater.AddPictureAsync(path.ToString(), images: pictures);
+    }
+
+    // https://github.com/apache/luovell/issues/1125
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DictionariesWithDifferentKeysTest(bool firstItemHasAllKeys)
+    {
+        using var template = new MemoryStream();
+        using (var workbook = new XLWorkbook())
+        {
+            var sheet = workbook.AddWorksheet("Sheet1");
+            sheet.Cell("A1").Value = "{{items.Name}}";
+            sheet.Cell("B1").Value = "{{items.Age}}";
+            sheet.Cell("C1").Value = "{{items.City}}";
+            workbook.SaveAs(template);
+        }
+
+        List<Dictionary<string, object?>> items =
+        [
+            new() { ["Name"] = "Jack" },
+            new() { ["Name"] = "Lisa", ["Age"] = 18 },
+            new() { ["Name"] = "Henry", ["Age"] = 20, ["City"] = "Taipei" }
+        ];
+        if (firstItemHasAllKeys)
+            items.Reverse();
+
+        using var filled = new MemoryStream();
+        var value = new Dictionary<string, object?> { ["items"] = items };
+        await _excelTemplater.FillTemplateAsync(filled, template, value);
+
+        filled.Seek(0, SeekOrigin.Begin);
+        using var output = new XLWorkbook(filled);
+        var rows = output.Worksheet(1).Rows(1, 3).ToDictionary(row => row.Cell(1).GetString());
+
+        Assert.Equal("", rows["Jack"].Cell(2).GetString());
+        Assert.Equal("", rows["Jack"].Cell(3).GetString());
+        Assert.Equal(18, rows["Lisa"].Cell(2).GetDouble());
+        Assert.Equal("", rows["Lisa"].Cell(3).GetString());
+        Assert.Equal(20, rows["Henry"].Cell(2).GetDouble());
+        Assert.Equal("Taipei", rows["Henry"].Cell(3).GetString());
     }
 }
