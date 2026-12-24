@@ -1044,10 +1044,10 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
     {
         using var path = AutoDeletingPath.Create();
         var tempSqlitePath = AutoDeletingPath.Create(Path.GetTempPath(), $"{Guid.NewGuid()}.db");
-        var connectionString = $"Data Source={tempSqlitePath};Version=3;";
+        var connectionString = $"Data Source={tempSqlitePath};Pooling=False";
 
-        using var connection = new SQLiteConnection(connectionString);
-        var reader = connection.ExecuteReader(@"select 1 Test1,2 Test2 union all select 3 , 4 union all select 5 ,6");
+        using var connection = new SqliteConnection(connectionString);
+        using var reader = connection.ExecuteReader(@"select 1 Test1,2 Test2 union all select 3 , 4 union all select 5 ,6");
         _excelExporter.Export(path.ToString(), reader);
         var rows = _excelImporter.Query(path.ToString(), true).ToList();
 
@@ -1611,10 +1611,12 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
         using var path = AutoDeletingPath.Create();
         using (var cn = Db.GetConnection())
         {
+            using var reader1 = cn.ExecuteReader("select 'v1' col1");
+            using var reader2 = cn.ExecuteReader("select 'v2' col1");
             var sheets = new Dictionary<string, object>
             {
-                { "sheet01", cn.ExecuteReader("select 'v1' col1") },
-                { "sheet02", cn.ExecuteReader("select 'v2' col1") }
+                { "sheet01", reader1 },
+                { "sheet02", reader2 }
             };
             var rows = _excelExporter.Export(path.ToString(), sheets);
             Assert.Equal(2, rows.Length);
@@ -2274,14 +2276,14 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
         {
             var xlsxPath = PathHelper.GetFile("xlsx/Test5x2.xlsx");
             using var tempSqlitePath = AutoDeletingPath.Create(Path.GetTempPath(), $"{Guid.NewGuid()}.db");
-            var connectionString = $"Data Source={tempSqlitePath};Version=3;";
+            var connectionString = $"Data Source={tempSqlitePath};Pooling=False";
 
-            using (var connection = new SQLiteConnection(connectionString))
+            using (var connection = new SqliteConnection(connectionString))
             {
                 connection.Execute("create table T (A varchar(20),B varchar(20));");
             }
 
-            using (var connection = new SQLiteConnection(connectionString))
+            using (var connection = new SqliteConnection(connectionString))
             {
                 connection.Open();
                 using (var transaction = connection.BeginTransaction())
@@ -2300,9 +2302,9 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
 
             using var path = AutoDeletingPath.Create();
             var config = new OpenXmlConfiguration { AutoFilter = autoFilter };
-            using (var connection = new SQLiteConnection(connectionString))
+            using (var connection = new SqliteConnection(connectionString))
             {
-                using var command = new SQLiteCommand("select * from T", connection);
+                using var command = new SqliteCommand("select * from T", connection);
                 connection.Open();
                 using var reader = command.ExecuteReader();
                 _excelExporter.Export(path.ToString(), reader, configuration: config);

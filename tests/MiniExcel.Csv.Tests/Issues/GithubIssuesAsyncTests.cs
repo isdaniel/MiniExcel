@@ -160,7 +160,7 @@ public class GithubIssuesAsyncTests
     public async Task Issue251()
     {
         await using var cn = Db.GetConnection();
-        var reader = await cn.ExecuteReaderAsync(@"select '""<>+-*//}{\\n' a,1234567890 b union all select '<test>Hello World</test>',-1234567890");
+        using var reader = await cn.ExecuteReaderAsync(@"select '""<>+-*//}{\\n' a,1234567890 b union all select '<test>Hello World</test>',-1234567890");
 
         using var path = AutoDeletingPath.Create(ExcelType.Csv);
         var rowsWritten = await _csvExporter.ExportAsync(path.ToString(), reader);
@@ -221,7 +221,7 @@ public class GithubIssuesAsyncTests
         await using var cn = Db.GetConnection();
 
         {
-            var value = await cn.ExecuteReaderAsync("select '世界你好' col1");
+            using var value = await cn.ExecuteReaderAsync("select '世界你好' col1");
             using var path = AutoDeletingPath.Create(ExcelType.Csv);
             await _csvExporter.ExportAsync(path.ToString(), value);
             const string expected =

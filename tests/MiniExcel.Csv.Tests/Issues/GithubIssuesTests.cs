@@ -308,7 +308,7 @@ public class GithubIssuesTests
         using var cn = Db.GetConnection();
 
         {
-            var value = cn.ExecuteReader("select '世界你好' col1");
+            using var value = cn.ExecuteReader("select '世界你好' col1");
             using var path = AutoDeletingPath.Create(ExcelType.Csv);
             _csvExporter.Export(path.ToString(), value);
             const string expected =

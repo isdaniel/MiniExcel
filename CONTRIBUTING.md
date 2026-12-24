@@ -124,6 +124,11 @@ node --test .github/tests/auto-reviewers.test.cjs .github/tests/review-approval-
 The default solution and regular unit tests do not reference EPPlus or NPOI.
 OpenXML regression tests use ClosedXML 0.105.0 (MIT) and direct package/XML
 assertions. The xUnit 2.9.3 test framework is licensed under Apache-2.0.
+The SQLite-backed reader/insertion tests use Microsoft.Data.Sqlite 10.0.16
+(MIT); its transitive SQLitePCLRaw 2.1.14 packages are Apache-2.0 and the
+bundled SQLite engine is public domain. Microsoft.Data.Sqlite is referenced
+only by the test projects, not by production projects or production NuGet
+packages.
 These license declarations are from the pinned NuGet packages; this is not a
 blanket compliance assessment of every transitive dependency or test fixture.
 

@@ -1,11 +1,11 @@
-﻿using System.Data.SQLite;
+﻿using Microsoft.Data.Sqlite;
 using System.Text;
 
 namespace MiniExcelLib.Tests.Common.Utils;
 
 public static class Db
 {
-    public static SQLiteConnection GetConnection(string connectionString = "Data Source=:memory:") => new(connectionString);
+    public static SqliteConnection GetConnection(string connectionString = "Data Source=:memory:") => new(connectionString);
 
     public static string GenerateDummyQuery(List<Dictionary<string, object>> data)
     {

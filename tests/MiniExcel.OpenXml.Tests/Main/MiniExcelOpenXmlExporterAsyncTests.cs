@@ -570,14 +570,14 @@ public class MiniExcelOpenXmlExporterAsyncTests
         // Async Task SQL Insert Large Size Xlsx OOM
         var path = PathHelper.GetFile("xlsx/Test5x2.xlsx");
         using var tempSqlitePath = AutoDeletingPath.Create(Path.GetTempPath(), $"{Guid.NewGuid()}.db");
-        var connectionString = $"Data Source={tempSqlitePath};Version=3;";
+        var connectionString = $"Data Source={tempSqlitePath};Pooling=False";
 
-        await using (var connection = new SQLiteConnection(connectionString))
+        await using (var connection = new SqliteConnection(connectionString))
         {
             await connection.ExecuteAsync("create table T (A varchar(20),B varchar(20));");
         }
 
-        await using (var connection = new SQLiteConnection(connectionString))
+        await using (var connection = new SqliteConnection(connectionString))
         {
             await connection.OpenAsync();
             await using (var transaction = connection.BeginTransaction())
@@ -595,7 +595,7 @@ public class MiniExcelOpenXmlExporterAsyncTests
             }
         }
 
-        await using (var connection = new SQLiteConnection(connectionString))
+        await using (var connection = new SqliteConnection(connectionString))
         {
             var result = await connection.QueryAsync("select * from T");
             Assert.Equal(5, result.Count());

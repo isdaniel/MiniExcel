@@ -38,7 +38,7 @@
 	<ItemGroup>
 		<Using Include="System.Collections" />
 		<Using Include="System.Data" />
-		<Using Include="System.Data.SQLite" />
+		<Using Include="Microsoft.Data.Sqlite" />
 		<Using Include="System.Diagnostics" />
 		<Using Include="System.Globalization" />
 		<Using Include="System.IO.Compression" />

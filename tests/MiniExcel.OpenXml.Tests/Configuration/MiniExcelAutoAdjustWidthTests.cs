@@ -68,7 +68,7 @@ public class MiniExcelAutoAdjustWidthTests
 
         await using (var connection = Db.GetConnection("Data Source=:memory:"))
         {
-            await using var command = new SQLiteCommand(Db.GenerateDummyQuery(AutoAdjustTestParameters.GetDictionaryTestData()), connection);
+            await using var command = new SqliteCommand(Db.GenerateDummyQuery(AutoAdjustTestParameters.GetDictionaryTestData()), connection);
             connection.Open();
             await using var reader = await command.ExecuteReaderAsync();
             await _excelExporter.ExportAsync(path, reader, configuration: configuration, overwriteFile: true);
@@ -87,7 +87,7 @@ public class MiniExcelAutoAdjustWidthTests
 
         using (var connection = Db.GetConnection("Data Source=:memory:"))
         {
-            using var command = new SQLiteCommand(Db.GenerateDummyQuery(AutoAdjustTestParameters.GetDictionaryTestData()), connection);
+            using var command = new SqliteCommand(Db.GenerateDummyQuery(AutoAdjustTestParameters.GetDictionaryTestData()), connection);
             connection.Open();
             using var reader = command.ExecuteReader();
             _excelExporter.Export(path, reader, configuration: configuration);
