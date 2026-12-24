@@ -254,7 +254,7 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
             _sheetStyleBuilderContext.UpdateFormatIds(mappings);
             
             int maxRowIndex;
-            var maxColumnIndex = mappings.Count(x => x is { ExcelIgnoreColumn: false });
+            var maxColumnIndex = mappings.Count(x => x is not { ExcelIgnoreColumn: true });
             long dimensionPlaceholderPostition = 0;
 
             await writer.WriteAsync(WorksheetXml.StartWorksheetWithRelationship, cancellationToken).ConfigureAwait(false);
