@@ -860,6 +860,31 @@ exporter.Export("Book1.xlsx", rows);
 The value given with a formula is written as its cached result, which Excel shows until it recalculates. Pass `null` to leave the result for Excel to calculate.
 A cell with only a style keeps the number format it would otherwise have had.
 
+#### 16. Drop-down lists for enum and bool columns
+
+Set `DropDown = true` on the `MiniExcelColumn` attribute of an enum or bool property (nullable ones included) and Excel offers the allowed values as a drop-down list in the data cells of that column:
+
+```csharp
+public enum Status { Fail, Pass, Good, Excellent }
+
+public class Dto
+{
+    public string Name { get; set; }
+
+    [MiniExcelColumn(DropDown = true)]
+    public Status Result { get; set; }
+
+    [MiniExcelColumn(DropDown = true)]
+    public bool Active { get; set; }
+}
+
+var exporter = MiniExcelV2.Exporters.GetOpenXmlExporter();
+exporter.Export("Book1.xlsx", rows);
+```
+
+Only the enum and bool properties of a mapped type are affected, the setting is ignored on any other column.
+The export throws an `InvalidMappingException` when an item contains a comma, which separates the items of an Excel list, or when the list is longer than the 255 characters Excel documents for it.
+
 ### Fill Data To Excel Template <a name="docs-template" />
 
 The declarations are similar to Vue templates `{{variable_name}}` and collection renderings `{{collection_name.field_name}}`.

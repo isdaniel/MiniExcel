@@ -1,0 +1,471 @@
+﻿using System.ComponentModel;
+using System.Xml.Linq;
+using ClosedXML.Excel;
+using MiniExcelLib.Core.Exceptions;
+using MiniExcelLib.Tests.Common.Utils;
+
+namespace MiniExcelLib.OpenXml.Tests.DropDown;
+
+/// <summary>
+/// https://github.com/apache/luovell/issues/1349 : enum and bool columns can be exported as an Excel drop-down list (a list data validation).
+/// </summary>
+public class ColumnDropDownTests
+{
+    private static readonly XNamespace Ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    private readonly OpenXmlExporter _exporter = MiniExcelV2.Exporters.GetOpenXmlExporter();
+
+    #region models
+
+    // The enum of the issue: member names are the text shown in the drop-down
+    public enum Status { 
+        Unsatisfactory, 
+        Satisfactory, 
+        Good, 
+        Excellent 
+    }
+
+    public enum Grade
+    {
+        [Description("Not passed")] Fail,
+        [Description("Passed")] Pass,
+        Excellent
+    }
+
+    // Declaration order differs from the order of the values
+    public enum Priority { Low = 3, Medium = 1, High = 2 }
+
+    public enum SpecialCharacters
+    {
+        [Description("A&B")] Ampersand,
+        [Description("C<D")] LessThan,
+        [Description("E\"F")] Quote,
+    }
+
+    public enum WithComma
+    {
+        [Description("one, two")] Combined,
+        Other
+    }
+
+    private const string Chars10 = "0123456789";
+    private const string Chars50 = Chars10 + Chars10 + Chars10 + Chars10 + Chars10;
+    private const string Chars250 = Chars50 + Chars50 + Chars50 + Chars50 + Chars50;
+
+    // "250 characters" + "," + "1234" = 255 characters, the limit of an inline list in Excel
+    public enum AtTheLimit
+    {
+        [Description(Chars250)] First,
+        [Description("1234")] Second
+    }
+
+    public enum OverTheLimit
+    {
+        [Description(Chars250)] First,
+        [Description("12345")] Second
+    }
+
+    public class ReviewRow
+    {
+        public string Name { get; set; } = "";
+
+        [MiniExcelColumn(DropDown = true)]
+        public Status Result { get; set; }
+    }
+
+    public class GradeRow
+    {
+        public string Name { get; set; } = "";
+
+        [MiniExcelColumn(DropDown = true)]
+        public Grade Result { get; set; }
+    }
+
+    public class PriorityRow
+    {
+        [MiniExcelColumn(DropDown = true)]
+        public Priority Priority { get; set; }
+    }
+
+    public class NullableRow
+    {
+        [MiniExcelColumn(DropDown = true)]
+        public Status? Optional { get; set; }
+
+        [MiniExcelColumn(DropDown = true)]
+        public Status Required { get; set; }
+    }
+
+    public class BoolRow
+    {
+        [MiniExcelColumn(DropDown = true)]
+        public bool Active { get; set; }
+
+        [MiniExcelColumn(DropDown = true)]
+        public bool? Verified { get; set; }
+    }
+
+    public class GapRow
+    {
+        [MiniExcelColumn(Index = 0)]
+        public string Name { get; set; } = "";
+
+        [MiniExcelColumn(Index = 2, DropDown = true)]
+        public Status Result { get; set; }
+
+        [MiniExcelColumn(Index = 4, DropDown = true)]
+        public bool Active { get; set; }
+    }
+
+    public class PlainRow
+    {
+        public string Name { get; set; } = "";
+        public Status Result { get; set; }
+        public bool Active { get; set; }
+    }
+
+    public class SpecialCharactersRow
+    {
+        [MiniExcelColumn(DropDown = true)]
+        public SpecialCharacters Value { get; set; }
+    }
+
+    public class WithCommaRow
+    {
+        [MiniExcelColumn(DropDown = true)]
+        public WithComma Value { get; set; }
+    }
+
+    public class AtTheLimitRow
+    {
+        [MiniExcelColumn(DropDown = true)]
+        public AtTheLimit Value { get; set; }
+    }
+
+    public class OverTheLimitRow
+    {
+        [MiniExcelColumn(DropDown = true)]
+        public OverTheLimit Value { get; set; }
+    }
+
+    public class NotAnEnumRow
+    {
+        [MiniExcelColumn(DropDown = true)]
+        public string Text { get; set; } = "";
+    }
+
+    private static List<ReviewRow> Rows(int count) =>
+    [
+        .. Enumerable
+            .Range(0, count)
+            .Select(i => new ReviewRow { Name = $"name{i}", Result = (Status)(i % 4) })
+    ];
+
+    private static IEnumerable<ReviewRow> StreamedRows(int count)
+    {
+        // Not an ICollection, so the writer cannot know the number of rows in advance
+        for (var i = 0; i < count; i++)
+            yield return new ReviewRow { Name = $"name{i}", Result = (Status)(i % 4) };
+    }
+
+    #endregion
+
+    #region helpers
+
+    private static XElement ReadSheet(string path)
+    {
+        using var archive = ZipFile.OpenRead(path);
+        using var stream = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        return XDocument.Load(stream).Root!;
+    }
+
+    private static List<XElement> Validations(string path) => ReadSheet(path)
+        .Element(Ns + "dataValidations")?
+        .Elements(Ns + "dataValidation")
+        .ToList() ?? [];
+
+    private static string Formula(XElement validation) => validation.Element(Ns + "formula1")!.Value;
+
+    private static string Attr(XElement element, string name) => element.Attribute(name)!.Value;
+
+    #endregion
+
+    [Fact]
+    public void EnumColumn_IsExportedWithAListValidationOverTheDataRows()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, Rows(3));
+
+        var validation = Assert.Single(Validations(file.FilePath));
+        Assert.Equal("list", Attr(validation, "type"));
+        Assert.Equal("B2:B4", Attr(validation, "sqref"));
+        Assert.Equal("1", Attr(validation, "showErrorMessage"));
+        Assert.Equal("\"Unsatisfactory,Satisfactory,Good,Excellent\"", Formula(validation));
+
+        // An independent reader sees the same list
+        using var workbook = new XLWorkbook(file.FilePath);
+        var read = Assert.Single(workbook.Worksheet(1).DataValidations);
+        Assert.Equal(XLAllowedValues.List, read.AllowedValues);
+        Assert.Equal("B2:B4", Assert.Single(read.Ranges).RangeAddress.ToStringRelative());
+        Assert.Equal("\"Unsatisfactory,Satisfactory,Good,Excellent\"", read.MinValue);
+    }
+
+    [Fact]
+    public async Task EnumColumn_IsExportedWithAListValidationOverTheDataRows_Async()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        await _exporter.ExportAsync(file.FilePath, Rows(3));
+
+        var validation = Assert.Single(Validations(file.FilePath));
+        Assert.Equal("B2:B4", Attr(validation, "sqref"));
+        Assert.Equal("\"Unsatisfactory,Satisfactory,Good,Excellent\"", Formula(validation));
+    }
+
+    [Fact]
+    public void EnumColumn_ListUsesTheDescriptionLikeTheCellsDo()
+    {
+        using var file = AutoDeletingPath.Create();
+        var rows = new List<GradeRow>
+        {
+            new() { Name = "a", Result = Grade.Fail },
+            new() { Name = "b", Result = Grade.Pass },
+            new() { Name = "c", Result = Grade.Excellent },
+        };
+
+        _exporter.Export(file.FilePath, rows);
+
+        var items = Formula(Assert.Single(Validations(file.FilePath))).Trim('"').Split(',');
+        Assert.Equal(["Not passed", "Passed", "Excellent"], items);
+
+        using var workbook = new XLWorkbook(file.FilePath);
+        var sheet = workbook.Worksheet(1);
+        string[] addresses = ["B2", "B3", "B4"];
+        Assert.All(addresses, address => Assert.Contains(sheet.Cell(address).GetString(), items));
+    }
+
+    [Fact]
+    public void EnumColumn_ListFollowsTheDeclarationOrderNotTheValueOrder()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, new[] { new PriorityRow { Priority = Priority.Low } });
+
+        Assert.Equal("\"Low,Medium,High\"", Formula(Assert.Single(Validations(file.FilePath))));
+    }
+
+    [Fact]
+    public void NullableAndRequiredColumns_DifferInAllowBlank()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, new[] { new NullableRow { Optional = Status.Good, Required = Status.Excellent } });
+
+        var validations = Validations(file.FilePath);
+        Assert.Equal(2, validations.Count);
+        Assert.Equal("1", Attr(validations.Single(v => Attr(v, "sqref") == "A2:A2"), "allowBlank"));
+        Assert.Equal("0", Attr(validations.Single(v => Attr(v, "sqref") == "B2:B2"), "allowBlank"));
+    }
+
+    [Fact]
+    public void BoolColumn_IsExportedWithATrueFalseList()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, new[]
+        {
+            new BoolRow { Active = true, Verified = null },
+            new BoolRow { Active = false, Verified = true },
+        });
+
+        var validations = Validations(file.FilePath);
+        Assert.Equal(2, validations.Count);
+
+        var active = validations.Single(v => Attr(v, "sqref") == "A2:A3");
+        Assert.Equal("list", Attr(active, "type"));
+        Assert.Equal("\"TRUE,FALSE\"", Formula(active));
+        Assert.Equal("0", Attr(active, "allowBlank"));
+
+        var verified = validations.Single(v => Attr(v, "sqref") == "B2:B3");
+        Assert.Equal("\"TRUE,FALSE\"", Formula(verified));
+        Assert.Equal("1", Attr(verified, "allowBlank"));
+    }
+
+    [Theory]
+    [InlineData(true, new[] { "sheetData", "autoFilter", "dataValidations", "drawing" })]
+    [InlineData(false, new[] { "sheetData", "dataValidations", "drawing" })]
+    public void Validations_AreWrittenAtTheirPlaceInTheWorksheet(bool autoFilter, string[] expectedOrder)
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, Rows(2), configuration: new OpenXmlConfiguration { AutoFilter = autoFilter });
+
+        var order = ReadSheet(file.FilePath).Elements().Select(e => e.Name.LocalName).Where(expectedOrder.Contains);
+        Assert.Equal(expectedOrder, order);
+    }
+
+    [Fact]
+    public void Validations_StartAtTheFirstRowWhenTheHeaderIsNotPrinted()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, Rows(3), printHeader: false);
+
+        Assert.Equal("B1:B3", Attr(Assert.Single(Validations(file.FilePath)), "sqref"));
+    }
+
+    [Fact]
+    public void Validations_FollowTheColumnsOfTheCellsWhenIndexesLeaveGaps()
+    {
+        using var file = AutoDeletingPath.Create();
+        var rows = new List<GapRow>
+        {
+            new() { Name = "a", Result = Status.Satisfactory, Active = true },
+            new() { Name = "b", Result = Status.Good, Active = false },
+        };
+
+        _exporter.Export(file.FilePath, rows);
+
+        var validations = Validations(file.FilePath);
+        Assert.Equal(["C2:C3", "E2:E3"], validations.Select(v => Attr(v, "sqref")).Order());
+
+        using var workbook = new XLWorkbook(file.FilePath);
+        var sheet = workbook.Worksheet(1);
+        Assert.Equal("Satisfactory", sheet.Cell("C2").GetString());
+        Assert.Equal("Good", sheet.Cell("C3").GetString());
+        Assert.True(sheet.Cell("E2").GetBoolean());
+    }
+
+    [Fact]
+    public void Validations_CoverAllRowsOfAnEnumerableWithoutAKnownCount()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, StreamedRows(5));
+
+        Assert.Equal("B2:B6", Attr(Assert.Single(Validations(file.FilePath)), "sqref"));
+    }
+
+    [Fact]
+    public void NoValidation_IsWrittenWithoutDataRows()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, new List<ReviewRow>());
+
+        Assert.Null(ReadSheet(file.FilePath).Element(Ns + "dataValidations"));
+    }
+
+    [Fact]
+    public void NoValidation_IsWrittenUnlessTheColumnOptsIn()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, new[] { new PlainRow { Name = "a", Result = Status.Satisfactory, Active = true } });
+
+        Assert.Null(ReadSheet(file.FilePath).Element(Ns + "dataValidations"));
+    }
+
+    [Fact]
+    public void ItemsWithSpecialCharacters_AreEscaped()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, new[] { new SpecialCharactersRow { Value = SpecialCharacters.Quote } });
+
+        // A quote inside an inline list is doubled, the XML escaping is undone by the parser
+        Assert.Equal("\"A&B,C<D,E\"\"F\"", Formula(Assert.Single(Validations(file.FilePath))));
+
+        using var workbook = new XLWorkbook(file.FilePath);
+        Assert.Equal(XLAllowedValues.List, Assert.Single(workbook.Worksheet(1).DataValidations).AllowedValues);
+    }
+
+    [Fact]
+    public void DynamicExcelColumn_CanEnableTheDropDown()
+    {
+        using var file = AutoDeletingPath.Create();
+        var configuration = new OpenXmlConfiguration
+        {
+            DynamicColumns = [new DynamicExcelColumn(nameof(PlainRow.Result)) { DropDown = true }]
+        };
+
+        _exporter.Export(file.FilePath, new[] { new PlainRow { Name = "a", Result = Status.Satisfactory, Active = true } }, configuration: configuration);
+
+        var validation = Assert.Single(Validations(file.FilePath));
+        Assert.Equal("B2:B2", Attr(validation, "sqref"));
+        Assert.Equal("\"Unsatisfactory,Satisfactory,Good,Excellent\"", Formula(validation));
+    }
+
+    [Fact]
+    public void ListAtTheInlineLimit_IsAccepted()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, new[] { new AtTheLimitRow { Value = AtTheLimit.First } });
+
+        Assert.Equal(255, Formula(Assert.Single(Validations(file.FilePath))).Trim('"').Length);
+    }
+
+    [Fact]
+    public void ListOverTheInlineLimit_IsRejected()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, new[] { new OverTheLimitRow { Value = OverTheLimit.First } }));
+
+        Assert.Equal(nameof(OverTheLimitRow.Value), ex.InvalidProperty?.Name);
+    }
+
+    [Fact]
+    public void ItemWithAComma_IsRejected()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, new[] { new WithCommaRow { Value = WithComma.Other } }));
+
+        Assert.Equal(nameof(WithCommaRow.Value), ex.InvalidProperty?.Name);
+    }
+
+    [Fact]
+    public void ColumnThatIsNeitherEnumNorBool_IsIgnored()
+    {
+        using var file = AutoDeletingPath.Create();
+
+        _exporter.Export(file.FilePath, new[] { new NotAnEnumRow { Text = "a" } });
+
+        Assert.Null(ReadSheet(file.FilePath).Element(Ns + "dataValidations"));
+    }
+
+    [Fact]
+    public void DictionaryColumn_IsIgnoredBecauseItsTypeIsNotKnown()
+    {
+        using var file = AutoDeletingPath.Create();
+        var configuration = new OpenXmlConfiguration
+        {
+            DynamicColumns = [new DynamicExcelColumn("Result") { DropDown = true }]
+        };
+        var rows = new[] { new Dictionary<string, object?> { ["Result"] = Status.Satisfactory } };
+
+        _exporter.Export(file.FilePath, rows, configuration: configuration);
+
+        Assert.Null(ReadSheet(file.FilePath).Element(Ns + "dataValidations"));
+    }
+
+    [Fact]
+    public void DataTableColumn_IsIgnoredBecauseItsTypeIsNotKnown()
+    {
+        using var file = AutoDeletingPath.Create();
+        var configuration = new OpenXmlConfiguration
+        {
+            DynamicColumns = [new DynamicExcelColumn("Result") { DropDown = true }]
+        };
+        using var table = new DataTable();
+        table.Columns.Add("Result", typeof(Status));
+        table.Rows.Add(Status.Satisfactory);
+
+        _exporter.Export(file.FilePath, table, configuration: configuration);
+
+        Assert.Null(ReadSheet(file.FilePath).Element(Ns + "dataValidations"));
+    }
+}

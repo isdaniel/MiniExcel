@@ -149,6 +149,7 @@ internal static class ColumnMappingsProvider
                 ExcelIndexName = m.GetAttribute<MiniExcelColumnIndexAttribute>()?.ExcelXName ?? excelColumn?.IndexName,
                 ExcelColumnWidth = m.GetAttribute<MiniExcelColumnWidthAttribute>()?.ExcelColumnWidth ?? excelColumn?.Width,
                 ExcelHiddenColumn = m.GetAttribute<MiniExcelHiddenAttribute>()?.Hidden ?? excelColumn?.Hidden ?? false,
+                ExcelDropDown = excelColumn?.DropDown ?? false,
                 ExcelFormat = excelFormat ?? excelColumn?.Format,
                 ExcelFormatId = excelColumn?.FormatId ?? -1,
                 ExcelColumnType = excelColumn?.Type ?? ColumnType.Value,

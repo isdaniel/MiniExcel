@@ -78,5 +78,12 @@ internal static class WorksheetXml
     }
 
     internal static string Autofilter(string dimensionRef) => $"<x:autoFilter ref=\"{dimensionRef}\" />";
+
+    internal static string StartDataValidations(int count) => $"<x:dataValidations count=\"{count}\">";
+    internal const string EndDataValidations = "</x:dataValidations>";
+
+    /// <param name="formula">The list, as the formula Excel expects (e.g. <c>"a,b,c"</c>), not yet escaped for XML</param>
+    internal static string ListValidation(string sqref, string formula, bool allowBlank)
+        => $"""<x:dataValidation type="list" allowBlank="{(allowBlank ? 1 : 0)}" showErrorMessage="1" sqref="{sqref}"><x:formula1>{XmlHelper.EncodeXml(formula)}</x:formula1></x:dataValidation>""";
     internal static string Drawing(int sheetIndex) => $"<x:drawing r:id=\"rDrawing{sheetIndex}\" />";
 }
