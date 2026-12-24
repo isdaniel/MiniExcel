@@ -885,8 +885,10 @@ exporter.Export("Book1.xlsx", rows);
 The drop-down covers the exported data rows, so rows added to the sheet later do not get one. The setting is ignored, without an error, on a column of any other type and on the columns of dictionary, `DataTable` and `IDataReader` sources, whose type is not known. A `DynamicExcelColumn` replaces the `MiniExcelColumn` attribute of its property as a whole, so set `DropDown = true` on it as well to keep the drop-down. The export throws an `InvalidMappingException` when the column cannot be offered as a single-choice list:
 
 - the enum is a `[Flags]` enum, whose combinations (e.g. `Read, Write`) are not items of the list
-- the column has a `CustomFormatter`, because the cells would hold the formatted values and not the items of the list, and an enum member has an empty or blank `Description`, which would be an empty item of the list
-- two enum members with different values have the same text (their `Description`, or their name when they have none), because a picked item reads back as the first of them. Members that share a value (aliases) are one choice and are listed once.
+- the column has a `CustomFormatter`, because the cells would hold the formatted values and not the items of the list
+- an enum member has an empty or blank `Description`, which would be an empty item of the list
+- an enum member has a `Description` that starts or ends with whitespace, because Excel does not keep it reliably in an item of the list and would flag the exported cell as invalid
+- two enum members with different values have the same text (their `Description`, or their name when they have none), because a picked item reads back as the first of them. Members that share a value (aliases) are not a conflict: each of their names stays on the list, and aliases with the same text are listed once.
 - an item contains a comma, which separates the items of an Excel list
 - the list is longer than the 255 characters Excel documents for it (shorten the `Description` texts or remove `DropDown`)
 
