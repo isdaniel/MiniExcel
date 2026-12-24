@@ -12,7 +12,6 @@
     <File Path="V2-Upgrade-Notes.md" />
     <File Path="CODE_OF_CONDUCT.md" />
     <File Path="CONTRIBUTING.md" />
-    <File Path="miniexcel.publickey" />
     <File Path="src\icon.png" />
   </Folder>
   <Folder Name="/Docs and settings/github/" />
@@ -21,11 +20,6 @@
     <File Path=".github/ISSUE_TEMPLATE/feature_request.md" />
   </Folder>
   <Folder Name="/Docs and settings/github/workflows/">
-    <File Path=".github/workflows/auto-reviewers.yml" />
-    <File Path=".github/workflows/cli-release.yml" />
-    <File Path=".github/workflows/release-v1.yml" />
-    <File Path=".github/workflows/review-approval-policy.yml" />
-    <File Path=".github/workflows/review-changed.yml" />
     <File Path=".github\workflows\codeql-analysis.yml" />
     <File Path=".github\workflows\dotnet.yml" />
   </Folder>
