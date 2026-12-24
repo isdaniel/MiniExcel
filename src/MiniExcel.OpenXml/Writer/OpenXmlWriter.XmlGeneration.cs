@@ -69,6 +69,10 @@ internal partial class OpenXmlWriter
                 if (string.IsNullOrWhiteSpace(text))
                     throw new InvalidMappingException($"DropDown on {member.Name} is not supported: the member {type.Name}.{field.Name} has an empty text (its Description is empty or blank), which cannot be offered as an item of the list.", member.DeclaringType, member);
 
+                // Excel does not match the cell of a member whose text ends with whitespace against the list (the cell is flagged invalid). It keeps a leading one, but a picked item may come back without it.
+                if (char.IsWhiteSpace(text[0]) || char.IsWhiteSpace(text[text.Length - 1]))
+                    throw new InvalidMappingException($"DropDown on {member.Name} is not supported: the text \"{text}\" of the member {type.Name}.{field.Name} starts or ends with whitespace, which Excel does not keep reliably in an item of the list, so the cell holding it would not match the list.", member.DeclaringType, member);
+
                 if (itemOwners.TryGetValue(text, out var owner))
                 {
                     // The reader maps a text back to the first member that has it, so the other one could never be picked. Members that share a value (aliases) are the same choice.

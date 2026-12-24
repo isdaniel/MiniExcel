@@ -79,6 +79,20 @@ public class ColumnDropDownTests
         [Description("   ")] Blank
     }
 
+    // Excel does not match the exported cell of such a member (the cell holds "trail ") against its own list
+    public enum WithTrailingSpace
+    {
+        Active,
+        [Description("trail ")] Padded
+    }
+
+    // Excel keeps a leading space, but a picked item may come back without it, so it is rejected as well
+    public enum WithLeadingSpace
+    {
+        Active,
+        [Description(" lead")] Padded
+    }
+
     // The reader maps the text "Done" back to the first member that has it, which is Pending
     public enum WithTextOfAnotherMember
     {
@@ -517,6 +531,29 @@ public class ColumnDropDownTests
         var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, rows));
 
         Assert.Contains(nameof(WithBlankText.Blank), ex.Message);
+    }
+
+    [Fact]
+    public void MemberWithATrailingSpaceInItsDescription_IsRejected()
+    {
+        using var file = AutoDeletingPath.Create();
+        var rows = new[] { new DropDownRow<WithTrailingSpace> { Value = WithTrailingSpace.Active } };
+
+        var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, rows));
+
+        Assert.Equal(nameof(DropDownRow<WithTrailingSpace>.Value), ex.InvalidProperty?.Name);
+        Assert.Contains(nameof(WithTrailingSpace.Padded), ex.Message);
+    }
+
+    [Fact]
+    public void MemberWithALeadingSpaceInItsDescription_IsRejected()
+    {
+        using var file = AutoDeletingPath.Create();
+        var rows = new[] { new DropDownRow<WithLeadingSpace> { Value = WithLeadingSpace.Active } };
+
+        var ex = Assert.Throws<InvalidMappingException>(() => _exporter.Export(file.FilePath, rows));
+
+        Assert.Contains(nameof(WithLeadingSpace.Padded), ex.Message);
     }
 
     [Fact]
