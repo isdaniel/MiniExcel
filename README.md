@@ -844,6 +844,28 @@ exporter.Export("Book1.xlsx", values, configuration: config);
 
 > **Note**: `InsertSheet` and `CopyAndAddSheet` use the level too. `InsertSheet` compresses the parts it writes or replaces with it (among them `[Content_Types].xml`) and leaves the other parts of the file as they are. As in "Inserting sheets" above, a configuration passed to `InsertSheet` must also set `FastMode = true`.
 
+#### 15. Per-cell formulas and formatting
+
+Wrapping a value in `OpenXmlCellValue` sets a formula, number format or style for that one cell, overriding the column's settings:
+
+```csharp
+var rows = new[]
+{
+    new Dictionary<string, object?>
+    {
+        ["Input"] = 3,
+        ["Share"] = new OpenXmlCellValue(0.25) { NumberFormat = "0.0%", Style = { FontColor = Color.Red } },
+        ["Double"] = new OpenXmlCellValue(6) { Formula = "A2*2" }
+    }
+};
+
+var exporter = MiniExcelV2.Exporters.GetOpenXmlExporter();
+exporter.Export("Book1.xlsx", rows);
+```
+
+The value given with a formula is written as its cached result, which Excel shows until it recalculates. Pass `null` to leave the result for Excel to calculate.
+A cell with only a style keeps the number format it would otherwise have had.
+
 ### Fill Data To Excel Template <a name="docs-template" />
 
 The declarations are similar to Vue templates `{{variable_name}}` and collection renderings `{{collection_name.field_name}}`.
