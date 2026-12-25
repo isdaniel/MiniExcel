@@ -487,6 +487,26 @@ public class MiniExcelCsvTests
     }
 
     [Fact]
+    public void DynamicColumnFirstExportsOnlyTheSelectedReaderColumn()
+    {
+        using var table = new DataTable();
+        table.Columns.Add("id");
+        table.Columns.Add("value");
+        table.Rows.Add("id1", "value1");
+        using var reader = table.CreateDataReader();
+        using var file = AutoDeletingPath.Create(ExcelType.Csv);
+        var config = new CsvConfiguration
+        {
+            DynamicColumnFirst = true,
+            DynamicColumns = [new DynamicExcelColumn("value")]
+        };
+
+        _csvExporter.Export(file.ToString(), reader, configuration: config);
+
+        Assert.Equal(new[] { "value", "value1" }, File.ReadAllLines(file.ToString()));
+    }
+
+    [Fact]
     public void ReadFieldsMadeOnlyOfQuotesTest()
     {
         using var file = AutoDeletingPath.Create(ExcelType.Csv);

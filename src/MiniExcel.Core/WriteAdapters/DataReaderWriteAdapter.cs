@@ -41,7 +41,7 @@ internal class DataReaderWriteAdapter(IDataReader reader, MiniExcelBaseConfigura
         var column = 1;
         var result = new List<CellWriteInfo>(mappings.Count);
     
-        for (int i = 0; i < _reader.FieldCount; i++)
+        for (int i = 0; i < mappings.Count; i++)
         {
             var map = mappings[i];
             if (map is not { ExcelIgnoreColumn: true })
