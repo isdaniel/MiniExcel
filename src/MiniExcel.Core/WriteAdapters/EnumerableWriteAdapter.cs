@@ -1,6 +1,6 @@
 ﻿namespace MiniExcelLib.Core.WriteAdapters;
 
-internal class EnumerableWriteAdapter(IEnumerable values, MiniExcelBaseConfiguration configuration) : IMiniExcelWriteAdapter
+internal class EnumerableWriteAdapter(IEnumerable values, MiniExcelBaseConfiguration configuration) : IMiniExcelWriteAdapter, IDisposable
 {
     private readonly IEnumerable _values = values;
     private readonly MiniExcelBaseConfiguration _configuration = configuration;
@@ -37,8 +37,7 @@ internal class EnumerableWriteAdapter(IEnumerable values, MiniExcelBaseConfigura
         }
         finally
         {
-            (_enumerator as IDisposable)?.Dispose();
-            _enumerator = null;
+            Dispose();
         }
     }
 
@@ -65,9 +64,15 @@ internal class EnumerableWriteAdapter(IEnumerable values, MiniExcelBaseConfigura
         }
         finally
         {
-            (_enumerator as IDisposable)?.Dispose();
-            _enumerator = null;
+            Dispose();
         }
+    }
+
+    public void Dispose()
+    {
+        var enumerator = _enumerator;
+        _enumerator = null;
+        (enumerator as IDisposable)?.Dispose();
     }
 
     private static CellWriteInfo[] GetRowValues(object currentValue, List<MiniExcelColumnMapping?> mappings)

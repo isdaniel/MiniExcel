@@ -137,6 +137,7 @@ internal sealed partial class CsvWriter : IMiniExcelWriter, IDisposable, IAsyncD
         }
         finally
         {
+            (writeAdapter as IDisposable)?.Dispose();
 #if !SYNC_ONLY
             if (asyncWriteAdapter is not null)
                 await asyncWriteAdapter.DisposeAsync().ConfigureAwait(false);

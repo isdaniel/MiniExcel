@@ -357,6 +357,7 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
         }
         finally
         {
+            (writeAdapter as IDisposable)?.Dispose();
 #if !SYNC_ONLY
             if (asyncWriteAdapter is IAsyncDisposable asyncDisposable)
             {
