@@ -5,6 +5,10 @@ internal class DataTableWriteAdapter(DataTable dataTable, MiniExcelBaseConfigura
     private readonly DataTable _dataTable = dataTable;
     private readonly MiniExcelBaseConfiguration _configuration = configuration;
 
+    // Ordinal in the DataTable of each mapping returned by GetColumns, ignored columns are left out of both.
+    // Filled by GetColumns, so that has to be called before GetRows.
+    private readonly List<int> _columnOrdinals = [];
+
     public bool TryGetKnownCount(out int count)
     {
         count = _dataTable.Rows.Count;
@@ -13,12 +17,17 @@ internal class DataTableWriteAdapter(DataTable dataTable, MiniExcelBaseConfigura
 
     public List<MiniExcelColumnMapping> GetColumns()
     {
+        _columnOrdinals.Clear();
         var mappings = new List<MiniExcelColumnMapping>();
         for (var i = 0; i < _dataTable.Columns.Count; i++)
         {
             var columnName = _dataTable.Columns[i].Caption;
             var map = ColumnMappingsProvider.GetColumnMappingFromDynamicConfiguration(columnName, _configuration);
+            if (map.ExcelIgnoreColumn)
+                continue;
+
             mappings.Add(map);
+            _columnOrdinals.Add(i);
         }
         return mappings;
     }
@@ -35,9 +44,9 @@ internal class DataTableWriteAdapter(DataTable dataTable, MiniExcelBaseConfigura
     private CellWriteInfo[] GetRowValues(int row, List<MiniExcelColumnMapping> mappings)
     {
         var result = new List<CellWriteInfo>(mappings.Count);
-        for (int i = 0, column = 1; i < _dataTable.Columns.Count; i++, column++)
+        for (int i = 0, column = 1; i < mappings.Count; i++, column++)
         {
-            result.Add(new CellWriteInfo(_dataTable.Rows[row][i], column, mappings[i]));
+            result.Add(new CellWriteInfo(_dataTable.Rows[row][_columnOrdinals[i]], column, mappings[i]));
         }
         return result.ToArray();
     }
