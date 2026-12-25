@@ -32,6 +32,7 @@ internal partial class OpenXmlWriter
         var conf = configuration as OpenXmlConfiguration ?? OpenXmlConfiguration.Default;
         if (conf is { EnableAutoWidth: true, FastMode: false })
             throw new InvalidOperationException("Auto width requires fast mode to be enabled");
+        ThrowIfTableInExistingWorkbook(conf);
 
         var oldArchive = await ZipArchive.CreateAsync(inStream, ZipArchiveMode.Read, true, Utf8WithBom, cancellationToken).ConfigureAwait(false);
         var newArchive = await ZipArchive.CreateAsync(outStream, ZipArchiveMode.Create, true, Utf8WithBom, cancellationToken).ConfigureAwait(false);
@@ -185,7 +186,7 @@ internal partial class OpenXmlWriter
             oldStylesContext = new SheetStyleBuilderContext(_zipContentsMap, copiedArchive, Utf8WithBom, CompressionLevel.Fastest);
             SheetStyleBuilderBase builder = _configuration.TableStyles switch
             {
-                TableStyles.None => new MinimalSheetStyleBuilder(oldStylesContext),
+                TableStyles.None => new MinimalSheetStyleBuilder(oldStylesContext, _configuration.StyleOptions),
                 TableStyles.Default => new DefaultSheetStyleBuilder(oldStylesContext, _configuration.StyleOptions),
                 _ => throw new InvalidEnumArgumentException(nameof(_configuration.TableStyles), (int)_configuration.TableStyles, typeof(TableStyles))
             };

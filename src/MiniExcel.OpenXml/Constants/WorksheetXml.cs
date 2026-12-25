@@ -37,6 +37,9 @@ internal static class WorksheetXml
         "/>");
 
     internal static string StartRow(int rowIndex) => $"<x:row r=\"{rowIndex}\">";
+    internal static string StartRow(int rowIndex, double? height) => height is { } ht
+        ? $"<x:row r=\"{rowIndex}\" ht=\"{ht.ToString(CultureInfo.InvariantCulture)}\" customHeight=\"1\">"
+        : StartRow(rowIndex);
     internal const string EndRow = "</x:row>";
     internal const string StartCols = "<x:cols>";
         
@@ -86,4 +89,5 @@ internal static class WorksheetXml
     internal static string ListValidation(string sqref, string formula, bool allowBlank)
         => $"""<x:dataValidation type="list" allowBlank="{(allowBlank ? 1 : 0)}" showErrorMessage="1" sqref="{sqref}"><x:formula1>{XmlHelper.EncodeXml(formula)}</x:formula1></x:dataValidation>""";
     internal static string Drawing(int sheetIndex) => $"<x:drawing r:id=\"rDrawing{sheetIndex}\" />";
+    internal static string TableParts(int sheetIndex) => $"<x:tableParts count=\"1\"><x:tablePart r:id=\"rTable{sheetIndex}\" /></x:tableParts>";
 }
