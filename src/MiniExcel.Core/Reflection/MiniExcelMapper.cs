@@ -277,9 +277,13 @@ public static partial class MiniExcelMapper
             
             else if (map.ExcludeNullableType.IsEnum)
             {
-                var fieldInfo = map.ExcludeNullableType.GetFields().FirstOrDefault(e => e.GetCustomAttribute<DescriptionAttribute>(false)?.Description == itemValue?.ToString());
-                var value = fieldInfo?.Name ?? itemValue?.ToString() ?? "";
-                newValue = Enum.Parse(map.ExcludeNullableType, value, true);
+                var text = itemValue?.ToString() ?? "";
+                var fields = map.ExcludeNullableType.GetFields(BindingFlags.Public | BindingFlags.Static);
+                var field = fields.FirstOrDefault(f => f.GetCustomAttribute<DescriptionAttribute>(false)?.Description == text)
+                    ?? fields.FirstOrDefault(f => f.Name == text);
+
+                // Parsing an exact match again with ignoreCase can select a different member.
+                newValue = field?.GetValue(null) ?? Enum.Parse(map.ExcludeNullableType, text, true);
             }
 
             else if (map.ExcludeNullableType == typeof(Uri))
