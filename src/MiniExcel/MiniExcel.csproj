@@ -17,7 +17,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Compile Include="..\Compatibility\MiniExcel\MiniExcel*.cs" Link="Compatibility\%(Filename)%(Extension)" />
+        <Compile Include="..\Compatibility\MiniExcel\*.cs" Link="Compatibility\%(Filename)%(Extension)" />
     </ItemGroup>
 
 </Project>
