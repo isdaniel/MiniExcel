@@ -1533,6 +1533,9 @@ internal partial class OpenXmlTemplate
                         }
 
                         var column = dt.Columns[propNames[1]];
+                        if (column is null)
+                            continue; // not a column of the table, the placeholder is left empty when the rows are written
+
                         var type = Nullable.GetUnderlyingType(column.DataType) ?? column.DataType; //avoid nullable
                         if (!xRowInfo.PropsMap.ContainsKey(propNames[1]))
                             throw new InvalidDataException($"{propNames[0]} doesn't have {propNames[1]} property");
