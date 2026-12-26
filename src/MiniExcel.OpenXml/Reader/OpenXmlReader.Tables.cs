@@ -78,9 +78,7 @@ internal partial class OpenXmlReader
     {
         var rels = await GetWorkbookRelsAsync(Archive.EntryCollection, cancellationToken).ConfigureAwait(false);
 
-        var sheetRecord = string.IsNullOrEmpty(sheetName) 
-            ? rels?.FirstOrDefault()
-            : rels?.Find(x => x.Name.Equals(sheetName, StringComparison.OrdinalIgnoreCase));
+        var sheetRecord = GetSheet(rels, sheetName, StringComparison.OrdinalIgnoreCase);
 
         if (sheetRecord is not { Path: { } path })
             throw new InvalidDataException("A valid worksheet could not be found.");

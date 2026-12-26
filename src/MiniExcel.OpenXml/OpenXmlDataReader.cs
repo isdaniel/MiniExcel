@@ -37,7 +37,9 @@ public sealed class OpenXmlDataReader : MiniExcelDataReaderBase
             if (string.IsNullOrEmpty(sheetName))
             {
                 var sheets = OpenXmlReader.GetWorkbookRels(reader.Archive.EntryCollection);
-                sheetNames = sheets?.Select(s => s.Name).ToArray() ?? [];
+                sheetNames = sheets?.Where(s => !s.IsChartSheet).Select(s => s.Name).ToArray() ?? [];
+                if (sheetNames.Length == 0)
+                    throw new InvalidOperationException("The workbook contains no worksheets to read.");
             }
             else
             {
@@ -83,7 +85,9 @@ public sealed class OpenXmlDataReader : MiniExcelDataReaderBase
             if (string.IsNullOrEmpty(sheetName))
             {
                 var sheets = await OpenXmlReader.GetWorkbookRelsAsync(reader.Archive.EntryCollection, cancellationToken).ConfigureAwait(false);
-                sheetNames = sheets?.Select(s => s.Name).ToArray() ?? [];
+                sheetNames = sheets?.Where(s => !s.IsChartSheet).Select(s => s.Name).ToArray() ?? [];
+                if (sheetNames.Length == 0)
+                    throw new InvalidOperationException("The workbook contains no worksheets to read.");
             }
             else
             {

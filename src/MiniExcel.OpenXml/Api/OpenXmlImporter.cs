@@ -251,12 +251,13 @@ public sealed partial class OpenXmlImporter
         string? sheetName = null, string startCell = "A1", OpenXmlConfiguration? configuration = null,
         bool leaveOpen = false, CancellationToken cancellationToken = default)
     {
-        sheetName ??= (await GetSheetNamesAsync(stream, true, cancellationToken).ConfigureAwait(false)).First();
+        var reader = await OpenXmlReader.CreateAsync(stream, configuration, leaveOpen, cancellationToken).ConfigureAwait(false);
+        await using var disposableReader = reader.ConfigureAwait(false);
+
+        sheetName ??= OpenXmlReader.GetDefaultSheet(await OpenXmlReader.GetWorkbookRelsAsync(reader.Archive.EntryCollection, cancellationToken).ConfigureAwait(false))?.Name;
 
         var dt = new DataTable(sheetName);
         var first = true;
-        var reader = await OpenXmlReader.CreateAsync(stream, configuration, leaveOpen, cancellationToken).ConfigureAwait(false);
-        await using var disposableReader = reader.ConfigureAwait(false);
         
         var rows = reader.QueryAsync(false, sheetName, startCell, cancellationToken);
 
@@ -390,7 +391,7 @@ public sealed partial class OpenXmlImporter
     /// <returns>A list of <see cref="ExcelRange"/> objects representing the used dimensions for each sheet in the workbook.</returns>
     /// <remarks>
     /// The dimension of a sheet represents the rectangular range of cells that contain data.
-    /// Each <see cref="ExcelRange"/> in the returned list corresponds to a sheet, in the order sheets appear in the workbook.
+    /// Each <see cref="ExcelRange"/> in the returned list corresponds to a worksheet, in the order sheets appear in the workbook. Chart sheets have no cells and are left out.
     /// Empty sheets will have dimensions that reflect no used cells.
     /// A synchronous version of this method is automatically generated via the [CreateSyncVersion] attribute.
     /// </remarks>
@@ -412,7 +413,7 @@ public sealed partial class OpenXmlImporter
     /// <returns>A list of <see cref="ExcelRange"/> objects representing the used dimensions for each sheet in the workbook.</returns>
     /// <remarks>
     /// The dimension of a sheet represents the rectangular range of cells that contain data.
-    /// Each <see cref="ExcelRange"/> in the returned list corresponds to a sheet, in the order sheets appear in the workbook.
+    /// Each <see cref="ExcelRange"/> in the returned list corresponds to a worksheet, in the order sheets appear in the workbook. Chart sheets have no cells and are left out.
     /// Empty sheets will have dimensions that reflect no used cells.
     /// A synchronous version of this method is automatically generated via the [CreateSyncVersion] attribute.
     /// </remarks>

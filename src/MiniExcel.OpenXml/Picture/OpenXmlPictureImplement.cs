@@ -31,13 +31,14 @@ internal static partial class MiniExcelPictureImplement
 #endif
 		var rels = await OpenXmlReader.GetWorkbookRelsAsync(excelArchive.EntryCollection, cancellationToken).ConfigureAwait(false);
         var sheetEntries = rels?.ToList() ?? [];
+        var defaultSheet = OpenXmlReader.GetDefaultSheet(sheetEntries) ?? sheetEntries[0];
 
         // Group images by sheet
-        var imagesBySheet = images.GroupBy(img => img.SheetName ?? sheetEntries[0].Name);
+        var imagesBySheet = images.GroupBy(img => img.SheetName ?? defaultSheet.Name);
         foreach (var sheetGroup in imagesBySheet)
         {
             var sheetName = sheetGroup.Key;
-            var sheetEnt = sheetEntries.Find(x => x.Name == sheetName) ?? sheetEntries[0];
+            var sheetEnt = OpenXmlReader.GetSheet(sheetEntries, sheetName, StringComparison.Ordinal) ?? defaultSheet;
             var sheetXmlName = !string.IsNullOrEmpty(sheetEnt.Path) ? sheetEnt.Path.Split('/')[^1].Split('.')[0] : null;
             var sheetPath = $"xl/worksheets/{sheetXmlName}.xml";
 

@@ -12,9 +12,7 @@ internal partial class OpenXmlReader
     {
         SetWorkbookRels(Archive.EntryCollection);
 
-        var sheetRecord = string.IsNullOrEmpty(sheetName) 
-            ? _sheetRecords?.FirstOrDefault() 
-            : _sheetRecords?.SingleOrDefault(s => s.Name.Equals(sheetName, StringComparison.CurrentCultureIgnoreCase));
+        var sheetRecord = GetSheet(_sheetRecords, sheetName, StringComparison.CurrentCultureIgnoreCase);
 
         if (sheetRecord?.Path?.Split('/')[^1] is not { } sheetFile)
             throw new InvalidDataException("A valid worksheet could not be found.");

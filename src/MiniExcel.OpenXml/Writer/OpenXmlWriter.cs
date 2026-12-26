@@ -1,4 +1,5 @@
 using Apache.Luovell.Core.WriteAdapters;
+using Apache.Luovell.OpenXml.Charts;
 using Apache.Luovell.OpenXml.Reader;
 using Apache.Luovell.OpenXml.Styles.Builder;
 
@@ -68,6 +69,11 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
 #else
         using var disposableArchive = _archive;
 #endif
+        foreach (var chartSheet in GetSheets().Select(s => s.Data).OfType<OpenXmlChartSheet>())
+        {
+            ChartXml.Validate(chartSheet.Chart);
+        }
+
         await CreateZipEntryAsync(ExcelFileNames.Rels, ExcelContentTypes.Relationships, ExcelXml.DefaultRels, cancellationToken).ConfigureAwait(false);
 
         await using var sbc = _sheetStyleBuilderContext.ConfigureAwait(false);
@@ -80,6 +86,13 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
         {
             _sheets.Add(sheet.Sheet); //TODO:remove
             _currentSheetIndex = sheet.Sheet.SheetIdx;
+
+            if (sheet.Data is OpenXmlChartSheet chartSheet)
+            {
+                await CreateChartSheetXmlAsync(sheet.Sheet, chartSheet.Chart, cancellationToken).ConfigureAwait(false);
+                rowsWritten.Add(0);
+                continue;
+            }
 
             var rows = await CreateSheetXmlAsync(sheet.Data, sheet.Sheet.Path, progress, cancellationToken).ConfigureAwait(false);
             rowsWritten.Add(rows);
@@ -105,6 +118,39 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
             throw new NotSupportedException("Tables can't be added when inserting a sheet into an existing workbook");
     }
 
+    // The sheets of the workbook a sheet is inserted into, kept as they are
+    private void AddExistingSheets(IEnumerable<SheetRecord> rels)
+    {
+        _sheets.AddRange(rels
+            .OrderBy(sheet => sheet.Id)
+            .Select(sheet => new SheetDto
+            {
+                Name = sheet.Name,
+                SheetIdx = (int)sheet.Id,
+                State = sheet.State,
+                IsChartSheet = sheet.IsChartSheet,
+                RelationshipTarget = sheet.Path
+            })
+        );
+    }
+
+    // The existing sheet with the name being inserted, which is overwritten, or null for a new sheet
+    private SheetDto? GetSheetToOverwrite(bool overwriteSheet)
+    {
+        var existingSheetDto = _sheets.SingleOrDefault(s => s.Name == _sheetName);
+        if (existingSheetDto is null)
+            return null;
+
+        if (!overwriteSheet)
+            throw new InvalidOperationException($"Sheet \"{_sheetName}\" already exists");
+
+        // A chart sheet's part, relationships and content type differ from a worksheet's
+        if (existingSheetDto.IsChartSheet)
+            throw new NotSupportedException($"Sheet \"{_sheetName}\" is a chart sheet, which can't be overwritten with data");
+
+        return existingSheetDto;
+    }
+
     [CreateSyncVersion]
     public async Task<int> InsertAsync(bool overwriteSheet = false, IProgress<int>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -124,19 +170,9 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
 
         var rels = await OpenXmlReader.GetWorkbookRelsAsync(_archive.Entries, cancellationToken).ConfigureAwait(false) ?? [];
 
-        _sheets.AddRange(rels
-            .OrderBy(sheet => sheet.Id)
-            .Select(sheet => new SheetDto
-            {
-                Name = sheet.Name,
-                SheetIdx = (int)sheet.Id,
-                State = sheet.State
-            })
-        );
+        AddExistingSheets(rels);
 
-        var existingSheetDto = _sheets.SingleOrDefault(s => s.Name == _sheetName);
-        if (existingSheetDto is not null && !overwriteSheet)
-            throw new InvalidOperationException($"Sheet \"{_sheetName}\" already exists");
+        var existingSheetDto = GetSheetToOverwrite(overwriteSheet);
 
         // GenerateStylesXml must be invoked after validating the overwritesheet parameter to avoid unnecessary style changes.
         var styleBuilder = await GetSheetStyleBuilderAsync(cancellationToken).ConfigureAwait(false);
@@ -206,6 +242,16 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
 
         _zipContentsMap.Add(sheetPath, ExcelContentTypes.Worksheet);
         return rowsWritten;
+    }
+
+    [CreateSyncVersion]
+    private async Task CreateChartSheetXmlAsync(SheetDto sheet, OpenXmlChart chart, CancellationToken cancellationToken)
+    {
+        sheet.IsChartSheet = true;
+        _charts.Add(sheet.SheetIdx, chart);
+
+        await CreateZipEntryAsync(sheet.Path, ExcelContentTypes.ChartSheet, ChartXml.ChartSheet(sheet.SheetIdx), cancellationToken).ConfigureAwait(false);
+        await CreateZipEntryAsync(ExcelFileNames.Chart(sheet.SheetIdx), ExcelContentTypes.Chart, ChartXml.Chart(chart), cancellationToken).ConfigureAwait(false);
     }
 
     [CreateSyncVersion]
@@ -678,9 +724,8 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
     private async Task GenerateWorkbookAsync(bool removeOriginalEntry = false, CancellationToken cancellationToken = default)
     {
         var (workbookXml, workbookRelsXml, sheetsRelsXml) = GenerateWorkbookItems();
-        foreach (var (index, contents) in sheetsRelsXml)
+        foreach (var (sheetRelsXmlPath, contents) in sheetsRelsXml)
         {
-            var sheetRelsXmlPath = ExcelFileNames.SheetRels(index);
             if (removeOriginalEntry)
                 _archive.Entries.SingleOrDefault(s => s.FullName == sheetRelsXmlPath)?.Delete();
 

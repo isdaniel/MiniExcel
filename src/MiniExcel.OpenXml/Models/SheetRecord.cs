@@ -9,6 +9,9 @@ internal sealed class SheetRecord(string name, string? state, uint id, string? r
     public string? Path { get; set; }
     public bool Active { get; } = active;
 
+    /// <summary>A chart sheet holds only a chart, so it has no cells to read.</summary>
+    public bool IsChartSheet => Path?.Contains("chartsheets/") is true;
+
     public SheetInfo ToSheetInfo(uint index)
     {
         if (string.IsNullOrEmpty(State))

@@ -416,12 +416,13 @@ internal partial class OpenXmlReader : IMiniExcelReader
                     sheetRecord = _sheetRecords?.SingleOrDefault(s => s.Name == sheetConfig.Name);
                 }
             }
+            ThrowIfChartSheet(sheetRecord);
             sheetEntry = sheets.Single(w => w.FullName.TrimStart('/') == $"xl/{sheetRecord?.Path}" || w.FullName == sheetRecord?.Path?.TrimStart('/'));
         }
         else if (sheets.Length > 1)
         {
             SetWorkbookRels(Archive.EntryCollection);
-            var s = _sheetRecords![0];
+            var s = GetDefaultSheet(_sheetRecords)!;
             sheetEntry = sheets.Single(w => w.FullName.TrimStart('/') == $"xl/{s.Path}" || w.FullName.TrimStart('/') == s.Path?.TrimStart('/'));
         }
         else
@@ -496,6 +497,26 @@ internal partial class OpenXmlReader : IMiniExcelReader
     private void SetWorkbookRels(ReadOnlyCollection<ZipArchiveEntry> entries)
     {
         _sheetRecords ??= GetWorkbookRels(entries);
+    }
+
+    // The sheet read when no name is given: the first one with cells
+    internal static SheetRecord? GetDefaultSheet(List<SheetRecord>? sheetRecords) => sheetRecords?.Find(s => !s.IsChartSheet);
+
+    // The sheet with the given name, or the default sheet without a name
+    internal static SheetRecord? GetSheet(List<SheetRecord>? sheetRecords, string? sheetName, StringComparison comparison)
+    {
+        if (string.IsNullOrEmpty(sheetName))
+            return GetDefaultSheet(sheetRecords);
+
+        var sheetRecord = sheetRecords?.Find(s => s.Name.Equals(sheetName, comparison));
+        ThrowIfChartSheet(sheetRecord);
+        return sheetRecord;
+    }
+
+    private static void ThrowIfChartSheet(SheetRecord? sheetRecord)
+    {
+        if (sheetRecord is { IsChartSheet: true })
+            throw new InvalidOperationException($"Sheet \"{sheetRecord.Name}\" is a chart sheet, which has no cells to read");
     }
 
     [CreateSyncVersion]
