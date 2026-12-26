@@ -86,7 +86,7 @@ internal class EnumerableWriteAdapter(IEnumerable values, MiniExcelBaseConfigura
             var cellValue = currentValue switch
             {
                 _ when map is null => null,
-                IDictionary<string, object> genericDictionary => genericDictionary[map.Key.ToString()],
+                IDictionary<string, object> genericDictionary => genericDictionary.TryGetValue(map.Key.ToString(), out var value) ? value : null,
                 IDictionary dictionary => dictionary[map.Key],
                 _ => map.MemberAccessor.GetValue(currentValue)
             };
