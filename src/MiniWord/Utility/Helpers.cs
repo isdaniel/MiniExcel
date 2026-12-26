@@ -1,4 +1,4 @@
-﻿namespace MiniSoftware.Utility
+namespace Apache.Luovell.Utility
 {
     using System.Collections.Generic;
     using System.ComponentModel;

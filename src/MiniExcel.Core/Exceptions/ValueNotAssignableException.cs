@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.Core.Exceptions;
+namespace Apache.Luovell.Core.Exceptions;
 
 public class ValueNotAssignableException(string columnName, int row, object? value, Type columnType, string message)
     : InvalidCastException(message)

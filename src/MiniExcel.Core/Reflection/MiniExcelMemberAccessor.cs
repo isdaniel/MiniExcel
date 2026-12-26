@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
-using MiniExcelLib.Core.Exceptions;
+using Apache.Luovell.Core.Exceptions;
 
-namespace MiniExcelLib.Core.Reflection;
+namespace Apache.Luovell.Core.Reflection;
 
 public class MiniExcelMemberAccessor
 {

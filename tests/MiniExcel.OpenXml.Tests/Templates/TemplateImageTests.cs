@@ -4,10 +4,10 @@ using ClosedXML.Excel;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using SpreadsheetPicture = DocumentFormat.OpenXml.Drawing.Spreadsheet.Picture;
-using MiniExcelLib.OpenXml.Templates;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.OpenXml.Templates;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Templates;
+namespace Apache.Luovell.OpenXml.Tests.Templates;
 
 /// <summary>
 /// Template image support: a byte[] property resolved from a template placeholder must be rendered

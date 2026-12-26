@@ -1,6 +1,6 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 
-namespace MiniExcelLib.Core.Helpers;
+namespace Apache.Luovell.Core.Helpers;
 
 public static class CellReferenceConverter
 {

@@ -1,7 +1,7 @@
-using MiniExcelLib.OpenXml.Writer;
+using Apache.Luovell.OpenXml.Writer;
 
 // ReSharper disable once CheckNamespace
-namespace MiniExcelLib.OpenXml;
+namespace Apache.Luovell.OpenXml;
 
 public sealed partial class OpenXmlExporter
 {

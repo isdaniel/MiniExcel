@@ -1,6 +1,6 @@
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Helpers;
+namespace Apache.Luovell.OpenXml.Tests.Helpers;
 
 /// <summary>The four ways the exporter writes a zip archive.</summary>
 public enum CompressionScenario

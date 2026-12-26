@@ -95,7 +95,7 @@ namespace System
 }
 
 // ── Extension methods for .NET Framework ──
-namespace MiniSoftware
+namespace Apache.Luovell
 {
     internal static class NetFxPolyfills
     {

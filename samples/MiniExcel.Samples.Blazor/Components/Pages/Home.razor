@@ -44,7 +44,7 @@
 <button class="btn btn-primary mt-3 me-2" @onclick="@DownloadExcel">Download Excel</button>
 
 @code{
-    static readonly OpenXmlExporter Exporter = MiniExcel.Exporters.GetOpenXmlExporter();
+    static readonly OpenXmlExporter Exporter = MiniExcelV2.Exporters.GetOpenXmlExporter();
 
     readonly List<Person> _people =
     [

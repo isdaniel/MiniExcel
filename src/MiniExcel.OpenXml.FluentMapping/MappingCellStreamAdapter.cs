@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 internal class MappingCellStreamAdapter<T>(MappingCellStream<T> cellStream, string[] columnLetters)
     : IMiniExcelWriteAdapter where T : class

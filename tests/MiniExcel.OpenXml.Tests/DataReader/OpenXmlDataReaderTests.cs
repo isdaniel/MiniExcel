@@ -1,6 +1,6 @@
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.DataReader;
+namespace Apache.Luovell.OpenXml.Tests.DataReader;
 
 public class OpenXmlDataReaderTests
 {

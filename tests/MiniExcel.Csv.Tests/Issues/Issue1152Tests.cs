@@ -1,4 +1,4 @@
-namespace MiniExcelLib.Csv.Tests.Issues;
+namespace Apache.Luovell.Csv.Tests.Issues;
 
 // https://github.com/apache/luovell/issues/1152
 public class Issue1152Tests
@@ -20,8 +20,8 @@ public class Issue1152Tests
 
     private async Task AssertExportedHeaderAsync(bool useAsync, string? caption, string expectedHeader)
     {
-        using var source = AutoDeletingPath.Create(ExcelType.Csv);
-        using var target = AutoDeletingPath.Create(ExcelType.Csv);
+        using var source = AutoDeletingPath.Create(FileType.Csv);
+        using var target = AutoDeletingPath.Create(FileType.Csv);
         var data = new[] { new { old = "a", other = "b" } };
         if (useAsync)
             await _csvExporter.ExportAsync(source.ToString(), data);

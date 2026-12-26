@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 /// <summary>
 /// Stores pre-compiled information about nested properties in collection mappings.

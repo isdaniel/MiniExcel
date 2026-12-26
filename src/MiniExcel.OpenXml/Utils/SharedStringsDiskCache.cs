@@ -1,6 +1,6 @@
-﻿using System.Buffers;
+using System.Buffers;
 
-namespace MiniExcelLib.OpenXml.Utils;
+namespace Apache.Luovell.OpenXml.Utils;
 
 internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDisposable
 {

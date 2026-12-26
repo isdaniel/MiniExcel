@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Tests.Tables;
+namespace Apache.Luovell.OpenXml.Tests.Tables;
 
 internal class QueryTableTestModel
 {

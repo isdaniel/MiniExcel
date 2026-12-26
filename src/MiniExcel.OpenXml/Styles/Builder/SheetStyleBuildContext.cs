@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.OpenXml.Styles.Builder;
+namespace Apache.Luovell.OpenXml.Styles.Builder;
 
 internal sealed partial class SheetStyleBuilderContext(Dictionary<string, string> contentTypes, ZipArchive archive, Encoding encoding, CompressionLevel compressionLevel) : IDisposable, IAsyncDisposable
 {

@@ -1,7 +1,7 @@
-﻿using MiniExcelLib.OpenXml.Models;
-using MiniExcelLib.Tests.Common.Utils;
+﻿using Apache.Luovell.OpenXml.Models;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.SheetInformations;
+namespace Apache.Luovell.OpenXml.Tests.SheetInformations;
 
 public class MiniExcelOpenXmlSheetInformationsAsync
 {

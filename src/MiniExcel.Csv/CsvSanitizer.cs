@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.Csv;
+namespace Apache.Luovell.Csv;
 
 public static class CsvSanitizer
 {

@@ -1,4 +1,4 @@
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 internal static class EmfCompatibilityNormalizer
 {

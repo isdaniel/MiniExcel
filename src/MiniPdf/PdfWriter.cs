@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 /// <summary>
 /// Low-level PDF writer. Produces valid PDF 1.4 output with Helvetica font.

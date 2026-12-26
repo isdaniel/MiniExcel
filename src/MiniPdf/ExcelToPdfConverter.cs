@@ -4,7 +4,7 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Globalization;
 
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 /// <summary>
 /// Converts Excel (.xlsx) files to PDF documents.

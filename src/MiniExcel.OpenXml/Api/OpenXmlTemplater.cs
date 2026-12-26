@@ -1,9 +1,9 @@
-using MiniExcelLib.OpenXml.Picture;
-using MiniExcelLib.OpenXml.Templates;
-using OpenXmlTemplate = MiniExcelLib.OpenXml.Templates.OpenXmlTemplate;
+using Apache.Luovell.OpenXml.Picture;
+using Apache.Luovell.OpenXml.Templates;
+using OpenXmlTemplate = Apache.Luovell.OpenXml.Templates.OpenXmlTemplate;
 
 // ReSharper disable once CheckNamespace
-namespace MiniExcelLib.OpenXml;
+namespace Apache.Luovell.OpenXml;
 
 public sealed partial class OpenXmlTemplater
 {

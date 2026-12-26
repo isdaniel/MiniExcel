@@ -1,4 +1,4 @@
-namespace MiniExcelLib.Csv.Tests.Main;
+namespace Apache.Luovell.Csv.Tests.Main;
 
 internal class TestDto
 {

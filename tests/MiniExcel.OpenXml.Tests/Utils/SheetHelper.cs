@@ -3,7 +3,7 @@ using System.Xml.Linq;
 using System.Xml.XPath;
 using ClosedXML.Excel;
 
-namespace MiniExcelLib.OpenXml.Tests.Utils;
+namespace Apache.Luovell.OpenXml.Tests.Utils;
 
 internal static class SheetHelper
 {

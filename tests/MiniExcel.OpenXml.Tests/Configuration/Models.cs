@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Tests.Configuration;
+namespace Apache.Luovell.OpenXml.Tests.Configuration;
 
 internal static class AutoAdjustTestParameters
 {

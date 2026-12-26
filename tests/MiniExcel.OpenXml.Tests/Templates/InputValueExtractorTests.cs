@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.Templates;
+using Apache.Luovell.OpenXml.Templates;
 
-namespace MiniExcelLib.OpenXml.Tests.Templates;
+namespace Apache.Luovell.OpenXml.Tests.Templates;
 
 public class InputValueExtractorTests
 {

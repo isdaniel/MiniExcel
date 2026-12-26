@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.Styles;
+using Apache.Luovell.OpenXml.Styles;
 
-namespace MiniExcelLib.OpenXml;
+namespace Apache.Luovell.OpenXml;
 
 public class OpenXmlConfiguration : MiniExcelBaseConfiguration
 {

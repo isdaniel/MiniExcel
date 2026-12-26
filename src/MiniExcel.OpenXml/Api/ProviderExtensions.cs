@@ -1,5 +1,5 @@
 // ReSharper disable once CheckNamespace
-namespace MiniExcelLib.OpenXml;
+namespace Apache.Luovell.OpenXml;
 
 public static class ProviderExtensions
 {

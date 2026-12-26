@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Reader;
+namespace Apache.Luovell.OpenXml.Reader;
 
 internal partial class OpenXmlReader
 {

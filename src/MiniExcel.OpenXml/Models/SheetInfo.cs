@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Models;
+namespace Apache.Luovell.OpenXml.Models;
 
 public class SheetInfo(uint id, uint index, string name, SheetState sheetState, bool active)
 {

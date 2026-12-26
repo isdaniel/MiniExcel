@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using MiniExcelLib.Core.Attributes;
+using Apache.Luovell.Core.Attributes;
 
-namespace MiniExcelLib.Core.Reflection;
+namespace Apache.Luovell.Core.Reflection;
 
 public class MiniExcelColumnMapping
 {

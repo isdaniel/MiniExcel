@@ -1,4 +1,4 @@
-namespace MiniExcelLib.Core.Exceptions;
+namespace Apache.Luovell.Core.Exceptions;
 
 public class MemberNotSerializableException(string message, MemberInfo member) 
     : InvalidOperationException(message)

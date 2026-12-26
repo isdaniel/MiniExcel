@@ -1,7 +1,7 @@
-using MiniExcelLib.Core;
+using Apache.Luovell.Core;
 
 // ReSharper disable once CheckNamespace
-namespace MiniExcelLib;
+namespace Apache.Luovell;
 
 public static class MiniExcelV2
 {

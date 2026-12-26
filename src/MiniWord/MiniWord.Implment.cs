@@ -1,4 +1,4 @@
-namespace MiniSoftware
+namespace Apache.Luovell
 {
     using DocumentFormat.OpenXml;
     using DocumentFormat.OpenXml.Packaging;

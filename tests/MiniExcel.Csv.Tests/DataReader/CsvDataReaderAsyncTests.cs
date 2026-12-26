@@ -1,4 +1,4 @@
-namespace MiniExcelLib.Csv.Tests.DataReader;
+namespace Apache.Luovell.Csv.Tests.DataReader;
 
 public class CsvDataReaderAsyncTests
 {

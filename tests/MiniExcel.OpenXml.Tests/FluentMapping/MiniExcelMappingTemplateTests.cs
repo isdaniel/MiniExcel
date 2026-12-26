@@ -1,7 +1,7 @@
-using MiniExcelLib.OpenXml.FluentMapping;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.OpenXml.FluentMapping;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.FluentMapping;
+namespace Apache.Luovell.OpenXml.Tests.FluentMapping;
 
 public class MiniExcelMappingTemplateTests
 {

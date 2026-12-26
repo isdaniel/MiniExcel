@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 internal static partial class MappingTemplateApplicator<T> where T : class
 {

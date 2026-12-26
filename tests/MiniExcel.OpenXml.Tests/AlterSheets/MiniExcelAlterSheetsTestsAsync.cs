@@ -1,9 +1,9 @@
 using ClosedXML.Excel;
-using MiniExcelLib.OpenXml.Models;
-using MiniExcelLib.Tests.Common.Utils;
-using static MiniExcelLib.OpenXml.Tests.Utils.SheetHelper;
+using Apache.Luovell.OpenXml.Models;
+using Apache.Luovell.Tests.Common.Utils;
+using static Apache.Luovell.OpenXml.Tests.Utils.SheetHelper;
 
-namespace MiniExcelLib.OpenXml.Tests.AlterSheets;
+namespace Apache.Luovell.OpenXml.Tests.AlterSheets;
 
 public class MiniExcelAlterSheetsTestAsync
 {

@@ -1,4 +1,4 @@
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 using System.Globalization;
 using System.Text;

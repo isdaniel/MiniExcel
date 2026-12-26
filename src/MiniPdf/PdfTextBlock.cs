@@ -1,4 +1,4 @@
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 /// <summary>
 /// Represents a text block to be rendered on a PDF page.

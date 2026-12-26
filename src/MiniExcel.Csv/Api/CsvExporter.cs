@@ -1,5 +1,5 @@
 // ReSharper disable once CheckNamespace
-namespace MiniExcelLib.Csv;
+namespace Apache.Luovell.Csv;
 
 public partial class CsvExporter
 {

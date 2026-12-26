@@ -1,4 +1,4 @@
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 /// <summary>
 /// Converts Word (.docx) files to PDF documents.

@@ -10,7 +10,7 @@
         <IsTestProject>true</IsTestProject>
         <SignAssembly>true</SignAssembly>
         <AssemblyOriginatorKeyFile>..\..\src\miniexcel.snk</AssemblyOriginatorKeyFile>
-        <RootNamespace>MiniExcelLib.Csv.Tests</RootNamespace>
+        <RootNamespace>Apache.Luovell.Csv.Tests</RootNamespace>
     </PropertyGroup>
 
     <ItemGroup>
@@ -38,12 +38,12 @@
         <Using Include="Dapper"/>
         <Using Include="CsvHelper"/>
         <Using Include="Xunit"/>
-        <Using Include="MiniExcelLib.Tests.Common.Utils"/>
-        <Using Include="MiniExcelLib.Core"/>
-        <Using Include="MiniExcelLib.Core.Attributes"/>
-        <Using Include="MiniExcelLib.Core.Exceptions"/>
-        <Using Include="MiniExcelLib.OpenXml"/>
-        <Using Include="MiniExcelLib.Csv"/>
+        <Using Include="Apache.Luovell.Tests.Common.Utils"/>
+        <Using Include="Apache.Luovell.Core"/>
+        <Using Include="Apache.Luovell.Core.Attributes"/>
+        <Using Include="Apache.Luovell.Core.Exceptions"/>
+        <Using Include="Apache.Luovell.OpenXml"/>
+        <Using Include="Apache.Luovell.Csv"/>
     </ItemGroup>
 
 </Project>

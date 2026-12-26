@@ -1,6 +1,6 @@
-using MiniExcelLib.Tests.Common;
+using Apache.Luovell.Tests.Common;
 
-namespace MiniExcelLib.OpenXml.Tests.Main;
+namespace Apache.Luovell.OpenXml.Tests.Main;
 
 internal class AutoCheckType
 {

@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.FluentMapping;
+using Apache.Luovell.OpenXml.FluentMapping;
 
-namespace MiniExcelLib.OpenXml.Tests.FluentMapping
+namespace Apache.Luovell.OpenXml.Tests.FluentMapping
 {
     /// <summary>
     /// Tests for the mapping compiler and optimization system.

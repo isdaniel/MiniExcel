@@ -1,7 +1,7 @@
-using MiniExcelLib.OpenXml.Reader;
-using CalcChainHelper = MiniExcelLib.OpenXml.Utils.CalcChainHelper;
+using Apache.Luovell.OpenXml.Reader;
+using CalcChainHelper = Apache.Luovell.OpenXml.Utils.CalcChainHelper;
 
-namespace MiniExcelLib.OpenXml.Templates;
+namespace Apache.Luovell.OpenXml.Templates;
 
 internal partial class OpenXmlTemplate : IMiniExcelTemplate
 {

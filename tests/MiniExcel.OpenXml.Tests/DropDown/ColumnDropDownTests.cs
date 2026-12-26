@@ -1,10 +1,10 @@
 ﻿using System.ComponentModel;
 using System.Xml.Linq;
 using ClosedXML.Excel;
-using MiniExcelLib.Core.Exceptions;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.Core.Exceptions;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.DropDown;
+namespace Apache.Luovell.OpenXml.Tests.DropDown;
 
 /// <summary>
 /// https://github.com/apache/luovell/issues/1349 : enum and bool columns can be exported as an Excel drop-down list (a list data validation).

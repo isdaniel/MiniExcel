@@ -1,6 +1,6 @@
 using System.IO.Compression;
 
-namespace MiniExcelLib.Core.Helpers;
+namespace Apache.Luovell.Core.Helpers;
 
 /// <summary>
 /// Supplements base classes with synchronous method counterparts, ensuring compatibility with the SyncMethodGenerator

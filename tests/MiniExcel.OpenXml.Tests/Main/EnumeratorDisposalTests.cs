@@ -1,6 +1,6 @@
-using MiniExcelLib.Core.Exceptions;
+using Apache.Luovell.Core.Exceptions;
 
-namespace MiniExcelLib.OpenXml.Tests.Main;
+namespace Apache.Luovell.OpenXml.Tests.Main;
 
 public class EnumeratorDisposalTests
 {

@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 
-namespace MiniExcelLib.Core.Reflection;
+namespace Apache.Luovell.Core.Reflection;
 
 public class MemberGetter(MemberInfo member)
 {

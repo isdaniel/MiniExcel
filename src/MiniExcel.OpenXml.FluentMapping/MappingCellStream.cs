@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 internal readonly struct MappingCellStream<T>(IEnumerable<T> items, CompiledMapping<T> mapping, string[] columnLetters) : IMappingCellStream
     where T : class

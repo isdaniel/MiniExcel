@@ -1,5 +1,5 @@
 // ReSharper disable once CheckNamespace
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 public sealed partial class MappingExporter
 {

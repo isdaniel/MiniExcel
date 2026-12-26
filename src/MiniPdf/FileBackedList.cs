@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Text;
 
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 // Keeps one decoded item in memory. Only the offset index grows with the document.
 internal sealed class FileBackedList<T> : IList<T>, IReadOnlyList<T>, IDisposable

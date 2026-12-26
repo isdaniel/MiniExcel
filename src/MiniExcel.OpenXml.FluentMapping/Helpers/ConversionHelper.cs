@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace MiniExcelLib.OpenXml.FluentMapping.Helpers;
+namespace Apache.Luovell.OpenXml.FluentMapping.Helpers;
 
 /// <summary>
 /// Optimized value conversion with caching

@@ -1,8 +1,8 @@
 using System.Xml.Linq;
 using ClosedXML.Excel;
-using MiniExcelLib.Core.Helpers;
+using Apache.Luovell.Core.Helpers;
 
-namespace MiniExcelLib.OpenXml.Tests.Cells;
+namespace Apache.Luovell.OpenXml.Tests.Cells;
 
 public class QueryCellsWithMetadataAsyncTests
 {

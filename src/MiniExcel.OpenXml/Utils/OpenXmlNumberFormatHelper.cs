@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.OpenXml.Utils;
+namespace Apache.Luovell.OpenXml.Utils;
 
 /// <summary>
 /// This code edit from https://github.com/andersnm/ExcelNumberFormat

@@ -1,4 +1,4 @@
-namespace MiniSoftware.Extensions
+namespace Apache.Luovell.Extensions
 {
     using System;
     using System.Collections;

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<TargetFrameworks>net45;netstandard2.0;net10.0</TargetFrameworks>
 		<Version>0.9.1</Version>
@@ -19,7 +19,7 @@
 		<Copyright>Copyright 2021-2026 The Apache Software Foundation</Copyright>
 		<NeutralLanguage>en</NeutralLanguage>
 		<license>https://raw.githubusercontent.com/mini-software/Luovell/master/LICENSE</license>
-		<RootNamespace>MiniSoftware</RootNamespace>
+		<RootNamespace>Apache.Luovell</RootNamespace>
 		<PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
 		<PackageProjectUrl>https://github.com/apache/luovell</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/apache/luovell</RepositoryUrl>
@@ -38,5 +38,8 @@
 	<ItemGroup>
 		<!--<PackageReference Include="DocumentFormat.OpenXml" Version="3.0.1" />-->
 		<PackageReference Include="DocumentFormat.OpenXml" Version="[3.1.1,4.0.0)" />
+	</ItemGroup>
+	<ItemGroup>
+		<Compile Include="..\Compatibility\MiniWord\*.cs" Link="Compatibility\%(Filename)%(Extension)" />
 	</ItemGroup>
 </Project>

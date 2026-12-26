@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.Core.Helpers;
+namespace Apache.Luovell.Core.Helpers;
 
 public sealed partial class MiniExcelStreamWriter(Stream stream, Encoding encoding, int bufferSize) : IDisposable, IAsyncDisposable
 {

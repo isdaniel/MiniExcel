@@ -1,8 +1,8 @@
 using ClosedXML.Excel;
-using MiniExcelLib.Core.Enums;
-using MiniExcelLib.OpenXml.Styles;
+using Apache.Luovell.Core.Enums;
+using Apache.Luovell.OpenXml.Styles;
 
-namespace MiniExcelLib.OpenXml.Tests.Tables;
+namespace Apache.Luovell.OpenXml.Tests.Tables;
 
 public class MiniExcelOpenXmlTableExportAsyncTests
 {

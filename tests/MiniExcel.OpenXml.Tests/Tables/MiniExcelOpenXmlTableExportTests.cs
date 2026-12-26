@@ -1,6 +1,6 @@
 using ClosedXML.Excel;
 
-namespace MiniExcelLib.OpenXml.Tests.Tables;
+namespace Apache.Luovell.OpenXml.Tests.Tables;
 
 public class MiniExcelOpenXmlTableExportTests
 {

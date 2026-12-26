@@ -1,6 +1,6 @@
-﻿using BP = System.Buffers.Binary.BinaryPrimitives;
+using BP = System.Buffers.Binary.BinaryPrimitives;
 
-namespace MiniExcelLib.Core.Helpers;
+namespace Apache.Luovell.Core.Helpers;
 
 public static class ImageHelper
 {

@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace MiniExcelLib.OpenXml.Tests.CellValues;
+namespace Apache.Luovell.OpenXml.Tests.CellValues;
 
 public class EnumImportTests
 {

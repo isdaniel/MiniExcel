@@ -1,7 +1,7 @@
-﻿using System.Drawing;
-using MiniExcelLib.OpenXml.Reader;
+using System.Drawing;
+using Apache.Luovell.OpenXml.Reader;
 
-namespace MiniExcelLib.OpenXml.Picture;
+namespace Apache.Luovell.OpenXml.Picture;
 
 internal static partial class MiniExcelPictureImplement
 {

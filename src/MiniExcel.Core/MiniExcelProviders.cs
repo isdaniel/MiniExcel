@@ -1,4 +1,4 @@
-namespace MiniExcelLib.Core;
+namespace Apache.Luovell.Core;
 
 public sealed class MiniExcelImporterProvider
 {

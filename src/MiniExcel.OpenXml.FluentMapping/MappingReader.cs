@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.Reader;
+using Apache.Luovell.OpenXml.Reader;
 
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 internal static partial class MappingReader<T> where T : class, new()
 {

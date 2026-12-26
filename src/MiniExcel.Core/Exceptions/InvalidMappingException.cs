@@ -1,4 +1,4 @@
-namespace MiniExcelLib.Core.Exceptions;
+namespace Apache.Luovell.Core.Exceptions;
 
 public class InvalidMappingException(string message, Type? type, MemberInfo? member = null)
     : InvalidOperationException(message)

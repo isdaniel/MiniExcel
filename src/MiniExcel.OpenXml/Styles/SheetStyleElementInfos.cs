@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.OpenXml.Styles;
+namespace Apache.Luovell.OpenXml.Styles;
 
 internal class SheetStyleElementInfos
 {

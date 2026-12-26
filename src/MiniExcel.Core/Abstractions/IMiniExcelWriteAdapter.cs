@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.Core.Abstractions;
+namespace Apache.Luovell.Core.Abstractions;
 
 public interface IMiniExcelWriteAdapter
 {

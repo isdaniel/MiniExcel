@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Tests.Templates;
+namespace Apache.Luovell.OpenXml.Tests.Templates;
 
 internal class TestIEnumerableTypePoco
 {

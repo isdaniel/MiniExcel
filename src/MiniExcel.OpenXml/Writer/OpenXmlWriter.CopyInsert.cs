@@ -1,7 +1,7 @@
-using MiniExcelLib.OpenXml.Reader;
-using MiniExcelLib.OpenXml.Styles.Builder;
+using Apache.Luovell.OpenXml.Reader;
+using Apache.Luovell.OpenXml.Styles.Builder;
 
-namespace MiniExcelLib.OpenXml.Writer;
+namespace Apache.Luovell.OpenXml.Writer;
 
 internal partial class OpenXmlWriter
 {

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
 
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 internal sealed class PptxDocument
 {

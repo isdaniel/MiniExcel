@@ -1,6 +1,6 @@
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Configuration;
+namespace Apache.Luovell.OpenXml.Tests.Configuration;
 
 public class MiniExcelOpenXmlConfigurationTest
 {

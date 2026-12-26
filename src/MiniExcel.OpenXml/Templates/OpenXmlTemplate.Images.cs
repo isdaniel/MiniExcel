@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Templates;
+namespace Apache.Luovell.OpenXml.Templates;
 
 /// <summary>
 /// Template image support: byte[] values resolved from template placeholders are emitted as embedded

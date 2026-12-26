@@ -1,6 +1,6 @@
 using System.IO.Compression;
 
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 // Owned MS-EMF subset used by portable conversion. Unsupported records fail explicitly.
 internal sealed class EmfVectorRenderer

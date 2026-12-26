@@ -3,7 +3,7 @@ using System.Drawing;
 // NumberFormats and FontColors, or null; BuiltInNumberFormatId applies when there is no custom number format.
 using CustomCellFormat = (int? CustomNumberFormat, int BuiltInNumberFormatId, int? FontColor);
 
-namespace MiniExcelLib.OpenXml.Styles.Builder;
+namespace Apache.Luovell.OpenXml.Styles.Builder;
 
 // todo: find a way to make it compatible with SharedStringsDiskCache
 internal class SheetStyleFormatsCache

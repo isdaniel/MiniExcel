@@ -1,4 +1,4 @@
-﻿namespace MiniSoftware.Extensions
+namespace Apache.Luovell.Extensions
 {
     public static class StringExtension
     {

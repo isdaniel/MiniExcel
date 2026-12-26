@@ -1,7 +1,7 @@
-using MiniExcelLib.OpenXml.Styles;
-using XmlReaderHelper = MiniExcelLib.OpenXml.Utils.XmlReaderHelper;
+using Apache.Luovell.OpenXml.Styles;
+using XmlReaderHelper = Apache.Luovell.OpenXml.Utils.XmlReaderHelper;
 
-namespace MiniExcelLib.OpenXml.Reader;
+namespace Apache.Luovell.OpenXml.Reader;
 
 internal partial class OpenXmlReader
 {

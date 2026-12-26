@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace MiniExcelLib.Core.Helpers;
+namespace Apache.Luovell.Core.Helpers;
 
 /* todo: instead of using the EditorBrowsableAttribute consider making this class internal and link it for compilation
  in the other projects that require it so as to prevent the consumers' IDEs to be polluted with these extension methods */

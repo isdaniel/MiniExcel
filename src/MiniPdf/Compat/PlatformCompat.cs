@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 /// <summary>
 /// Cross-platform compatibility helpers that work on both .NET Framework and .NET 6+.

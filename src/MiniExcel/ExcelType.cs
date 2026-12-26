@@ -1,5 +1,5 @@
 // ReSharper disable CheckNamespace
-namespace MiniExcelLibs;
+namespace Apache.Luovell;
 
 
 public enum ExcelType { XLSX, CSV, UNKNOWN }

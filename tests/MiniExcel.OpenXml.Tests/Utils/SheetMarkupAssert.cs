@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
-namespace MiniExcelLib.OpenXml.Tests.Utils;
+namespace Apache.Luovell.OpenXml.Tests.Utils;
 
 /// <summary>
 /// Checks that a worksheet part is written without indentation in its rows or repeated namespace declarations

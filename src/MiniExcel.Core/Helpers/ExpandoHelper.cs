@@ -1,6 +1,6 @@
-﻿using System.Dynamic;
+using System.Dynamic;
 
-namespace MiniExcelLib.Core.Helpers;
+namespace Apache.Luovell.Core.Helpers;
 
 public static class ExpandoHelper
 {

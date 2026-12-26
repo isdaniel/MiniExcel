@@ -1,7 +1,7 @@
-using MiniExcelLib.OpenXml.Tests.Helpers;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.OpenXml.Tests.Helpers;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Configuration;
+namespace Apache.Luovell.OpenXml.Tests.Configuration;
 
 /// <summary>
 /// Characterization of the compression the library used before <c>OpenXmlConfiguration.CompressionLevel</c> existed

@@ -1,7 +1,7 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <RootNamespace>MiniExcelLib</RootNamespace>
+        <RootNamespace>Apache.Luovell</RootNamespace>
     </PropertyGroup>
 
     <PropertyGroup>
@@ -14,6 +14,10 @@
       <ProjectReference Include="..\MiniExcel.Core\MiniExcel.Core.csproj" />
       <ProjectReference Include="..\MiniExcel.Csv\MiniExcel.Csv.csproj" />
       <ProjectReference Include="..\MiniExcel.OpenXml\MiniExcel.OpenXml.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\Compatibility\MiniExcel\MiniExcel*.cs" Link="Compatibility\%(Filename)%(Extension)" />
     </ItemGroup>
 
 </Project>

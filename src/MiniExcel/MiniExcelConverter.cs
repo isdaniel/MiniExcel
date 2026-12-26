@@ -1,9 +1,9 @@
-using MiniExcelLib.Core.Helpers;
-using MiniExcelLib.Csv;
-using MiniExcelLib.OpenXml;
+using Apache.Luovell.Core.Helpers;
+using Apache.Luovell.Csv;
+using Apache.Luovell.OpenXml;
 using Zomp.SyncMethodGenerator;
 
-namespace MiniExcelLib;
+namespace Apache.Luovell;
 
 /// <summary>
 /// Provides methods for converting between CSV and OpenXml (XLSX) documents.
@@ -24,7 +24,7 @@ public static partial class MiniExcelConverter
     public static async Task ConvertCsvToXlsxAsync(string csvPath, string xlsxPath, bool csvHasHeader = false, CancellationToken cancellationToken = default)
     {
 #if SYNC_ONLY
-        using var csvStream = MiniExcelLib.Core.Helpers.FileHelper.OpenSharedRead(csvPath);
+        using var csvStream = Apache.Luovell.Core.Helpers.FileHelper.OpenSharedRead(csvPath);
         using var xlsxStream = new FileStream(xlsxPath, FileMode.CreateNew);
 #else
         var csvStream = FileHelper.OpenSharedRead(csvPath);
@@ -76,7 +76,7 @@ public static partial class MiniExcelConverter
     public static async Task ConvertXlsxToCsvAsync(string xlsxPath, string csvPath, bool xlsxHasHeader = true, CancellationToken cancellationToken = default)
     {
 #if SYNC_ONLY
-        using var xlsxStream = MiniExcelLib.Core.Helpers.FileHelper.OpenSharedRead(xlsxPath);
+        using var xlsxStream = Apache.Luovell.Core.Helpers.FileHelper.OpenSharedRead(xlsxPath);
         using var csvStream = new FileStream(csvPath, FileMode.CreateNew);
 #else
         var xlsxStream = FileHelper.OpenSharedRead(xlsxPath);

@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.FluentMapping.Configuration;
+namespace Apache.Luovell.OpenXml.FluentMapping.Configuration;
 
 internal partial class PropertyMappingBuilder<T, TProperty> : IPropertyMappingBuilder<T, TProperty>
 {

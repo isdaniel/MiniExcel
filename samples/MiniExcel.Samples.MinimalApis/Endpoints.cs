@@ -1,13 +1,13 @@
 using System.Text.Json;
-using MiniExcelLib.OpenXml;
+using Apache.Luovell.OpenXml;
 
-namespace MiniExcelLib.Samples.MinimalApis;
+namespace Apache.Luovell.Samples.MinimalApis;
 
 internal static class Endpoints
 {
-    private static readonly OpenXmlImporter Importer = MiniExcel.Importers.GetOpenXmlImporter();
-    private static readonly OpenXmlExporter Exporter = MiniExcel.Exporters.GetOpenXmlExporter();
-    private static readonly OpenXmlTemplater Templater = MiniExcel.Templaters.GetOpenXmlTemplater();
+    private static readonly OpenXmlImporter Importer = MiniExcelV2.Importers.GetOpenXmlImporter();
+    private static readonly OpenXmlExporter Exporter = MiniExcelV2.Exporters.GetOpenXmlExporter();
+    private static readonly OpenXmlTemplater Templater = MiniExcelV2.Templaters.GetOpenXmlTemplater();
 
     internal static RouteGroupBuilder MapExcelApi(this IEndpointRouteBuilder builder)
     {

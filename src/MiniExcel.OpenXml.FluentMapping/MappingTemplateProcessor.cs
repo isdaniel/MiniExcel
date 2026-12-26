@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 internal partial struct MappingTemplateProcessor<T>(CompiledMapping<T> mapping) where T : class
 {

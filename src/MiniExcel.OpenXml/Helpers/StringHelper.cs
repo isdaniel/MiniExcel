@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.OpenXml.Helpers;
+namespace Apache.Luovell.OpenXml.Helpers;
 
 internal static class StringHelper
 {

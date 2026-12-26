@@ -24,19 +24,25 @@ Luovell is a .NET library for reading and writing spreadsheets, filling Word tem
 | **Word** | Fill DOCX templates with application data to generate Word documents. | [Quick start](#word-module) · [Full Word module guide](https://github.com/mini-software/MiniWord/blob/main/README.md) |
 | **PDF** | Generate PDFs or convert supported Excel, Word, and PowerPoint documents to PDF in your application process. | [Quick start](#pdf-module) · [Full PDF module guide](https://github.com/mini-software/MiniPdf/blob/main/README.md) |
 
-Install the package for the module you need. A single NuGet package for all three modules is not yet available.
+Install the unified package for Excel, Word, and PDF:
+
+```shell
+dotnet add package Apache.Luovell
+```
+
+The former `MiniExcel`, `MiniWord`, and `MiniPdf` packages are compatibility packages only. They are not recommended for new projects and may be removed in a future release.
 
 ## Word module
 
 Put placeholders such as `{{title}}` in a DOCX template, then pass values with matching keys. The template controls the formatting of the generated document.
 
 ```shell
-dotnet add package MiniWord
+dotnet add package Apache.Luovell
 ```
 
 ```csharp
 using System.Collections.Generic;
-using MiniSoftware;
+using Apache.Luovell;
 
 var values = new Dictionary<string, object> { ["title"] = "Monthly report" };
 MiniWord.SaveAsByTemplate("report.docx", "template.docx", values);
@@ -49,11 +55,11 @@ The [full Word module guide](https://github.com/mini-software/MiniWord/blob/main
 Convert XLSX, DOCX, and PPTX files to PDF directly from .NET without installing Microsoft Office.
 
 ```shell
-dotnet add package MiniPdf
+dotnet add package Apache.Luovell
 ```
 
 ```csharp
-using MiniSoftware;
+using Apache.Luovell;
 
 MiniPdf.ConvertToPdf("workbook.xlsx", "workbook.pdf");
 MiniPdf.ConvertToPdf("report.docx", "report.pdf");
@@ -102,23 +108,14 @@ flowchart LR
 ## Usage
 ### Installation
 
-You can download the full package from [NuGet](https://www.nuget.org/packages/MiniExcel):
+Install the unified package from [NuGet](https://www.nuget.org/packages/Apache.Luovell):
 
 ```bash
-dotnet add package MiniExcel
+dotnet add package Apache.Luovell
 ```
 
-This package will contain the assemblies with both Excel and Csv functionalities,
-along with the `MiniExcelConverter` utility class and the original `v1.x` methods' signatures.
-If you don't care for those you can also install the OpenXml and Csv packages separately:
-
-```bash
-dotnet add package MiniExcel.OpenXml
-```
-
-```bash
-dotnet add package MiniExcel.Csv
-```
+The `MiniExcel`, `MiniExcel.OpenXml`, `MiniExcel.Csv`, `MiniWord`, and `MiniPdf` packages are compatibility packages.
+Do not use them for new projects because they may be removed in a future release.
 
 ### Quickstart
 

@@ -1,8 +1,8 @@
 using System.Drawing;
 using ClosedXML.Excel;
-using MiniExcelLib.OpenXml.Models;
+using Apache.Luovell.OpenXml.Models;
 
-namespace MiniExcelLib.OpenXml.Tests.CellValues;
+namespace Apache.Luovell.OpenXml.Tests.CellValues;
 
 public class OpenXmlCellValueTests
 {

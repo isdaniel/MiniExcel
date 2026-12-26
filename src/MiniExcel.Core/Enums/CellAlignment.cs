@@ -1,4 +1,4 @@
-namespace MiniExcelLib.Core.Enums;
+namespace Apache.Luovell.Core.Enums;
 
 public enum HorizontalCellAlignment
 {

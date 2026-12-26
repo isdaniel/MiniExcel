@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.Csv.Tests.Issues;
+﻿namespace Apache.Luovell.Csv.Tests.Issues;
 
 public class GithubIssuesTests
 {
@@ -33,7 +33,7 @@ public class GithubIssuesTests
         Assert.Equal(nameof(Issue89Dto.WorkState.Fired), rows[1].State);
         Assert.Equal(nameof(Issue89Dto.WorkState.Leave), rows[2].State);
 
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         _csvExporter.Export(path.ToString(), rows);
         var rows2 = _csvImporter.Query<Issue89Dto>(path.ToString()).ToList();
 
@@ -95,7 +95,7 @@ public class GithubIssuesTests
         }
 
         {
-            using var file = AutoDeletingPath.Create(ExcelType.Csv);
+            using var file = AutoDeletingPath.Create(FileType.Csv);
             var path = file.ToString();
             Issue142Dto[] values =
             [
@@ -132,7 +132,7 @@ public class GithubIssuesTests
         }
 
         {
-            using var path = AutoDeletingPath.Create(ExcelType.Csv);
+            using var path = AutoDeletingPath.Create(FileType.Csv);
             Issue142DuplicateColumnNameDto[] input =
             [
                 new() { MyProperty1 = 0, MyProperty2 = 0, MyProperty3 = 0, MyProperty4 = 0 }
@@ -180,7 +180,7 @@ public class GithubIssuesTests
         table.Rows.Add(1, "Jonathan", 23.44);
         table.Rows.Add(2, "Bill", 56.87);
         
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         _csvExporter.Export(path.ToString(), table);
 
         var rows =  _csvImporter.Query(path.ToString()).ToList();
@@ -198,7 +198,7 @@ public class GithubIssuesTests
             new{ id = "1,2,3" }
         };
         
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         _csvExporter.Export(path.ToString(), value);
 
         var rows =  _csvImporter.Query(path.ToString(), true).ToList();
@@ -217,7 +217,7 @@ public class GithubIssuesTests
             new() { Name = "Henry", InDate = new DateTime(2020, 04, 05) }
         ];
 
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         _csvExporter.Export(path.ToString(), value);
 
         var rows1 = _csvImporter.Query(path.ToString(), true).ToList();
@@ -233,7 +233,7 @@ public class GithubIssuesTests
     [Fact]
     public void Issue243()
     {
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         var value = new[]
         {
             new { Name = "Jack", Age = 25, InDate = new DateTime(2021,01,03) },
@@ -257,7 +257,7 @@ public class GithubIssuesTests
     {
         using var cn = Db.GetConnection();
         using var reader = cn.ExecuteReader(@"select '""<>+-*//}{\\n' a,1234567890 b union all select '<test>Hello World</test>',-1234567890");
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         _csvExporter.Export(path.ToString(), reader);
         const string expected =
             """"
@@ -276,7 +276,7 @@ public class GithubIssuesTests
     {
         {
             var value = new[] { new { col1 = "世界你好" } };
-            using var path = AutoDeletingPath.Create(ExcelType.Csv);
+            using var path = AutoDeletingPath.Create(FileType.Csv);
             _csvExporter.Export(path.ToString(), value);
             const string expected =
                 """
@@ -290,7 +290,7 @@ public class GithubIssuesTests
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             var value = new[] { new { col1 = "世界你好" } };
-            using var path = AutoDeletingPath.Create(ExcelType.Csv);
+            using var path = AutoDeletingPath.Create(FileType.Csv);
             var config = new CsvConfiguration
             {
                 StreamWriterFunc = stream => new StreamWriter(stream, Encoding.GetEncoding("gb2312"))
@@ -309,7 +309,7 @@ public class GithubIssuesTests
 
         {
             using var value = cn.ExecuteReader("select '世界你好' col1");
-            using var path = AutoDeletingPath.Create(ExcelType.Csv);
+            using var path = AutoDeletingPath.Create(FileType.Csv);
             _csvExporter.Export(path.ToString(), value);
             const string expected =
                 """
@@ -360,7 +360,7 @@ public class GithubIssuesTests
     {
         {
             var xlsxPath = PathHelper.GetFile("/xlsx/TestIssue292.xlsx");
-            using var csvPath = AutoDeletingPath.Create(ExcelType.Csv);
+            using var csvPath = AutoDeletingPath.Create(FileType.Csv);
             MiniExcelConverter.ConvertXlsxToCsv(xlsxPath, csvPath.ToString(), false);
 
             var actualContent = File.ReadAllText(csvPath.ToString());
@@ -415,7 +415,7 @@ public class GithubIssuesTests
     [Fact]
     public void TestIssue305()
     {
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         var value = new[]
         {
             new TestIssue305Dto{ Dt = new DateTimeOffset(2022, 1, 22, 0, 0, 0, TimeSpan.Zero)},
@@ -430,7 +430,7 @@ public class GithubIssuesTests
     [Fact]
     public void TestIssue312()
     {
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         TestIssue312Dto[] value =
         [
             new() { Value = 12345.6789},
@@ -446,7 +446,7 @@ public class GithubIssuesTests
     public void TestIssue316()
     {
         {
-            using var file = AutoDeletingPath.Create(ExcelType.Csv);
+            using var file = AutoDeletingPath.Create(FileType.Csv);
             var path = file.ToString();
             var value = new[]
             {
@@ -477,7 +477,7 @@ public class GithubIssuesTests
 
         // type
         {
-            using var file = AutoDeletingPath.Create(ExcelType.Csv);
+            using var file = AutoDeletingPath.Create(FileType.Csv);
             var path = file.ToString();
 
             var value = new[]
@@ -575,7 +575,7 @@ public class GithubIssuesTests
         };
 
         // create
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         using (var stream = File.Create(path.ToString()))
         {
             _csvExporter.Export(stream, values, configuration: config);
@@ -617,7 +617,7 @@ public class GithubIssuesTests
         };
 
         // create
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         using (var stream = File.Create(path.ToString()))
         {
             _csvExporter.Export(stream, values, true, config);
@@ -674,7 +674,7 @@ public class GithubIssuesTests
     {
         const string text = "A,B,C\n1,2\n";
 
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         File.WriteAllText(path.ToString(), text);
 
         // default behavior: a row with fewer columns than the header throws
@@ -695,7 +695,7 @@ public class GithubIssuesTests
         // fields past the last header have no column name, so they are left out like in the OpenXml reader
         const string text = "A,B\n1,2,\n3,4,5,6\n";
 
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         File.WriteAllText(path.ToString(), text);
 
         var rows = _csvImporter.Query(path.ToString(), hasHeaderRow: true).ToList();

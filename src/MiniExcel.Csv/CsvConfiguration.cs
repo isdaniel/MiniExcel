@@ -1,6 +1,6 @@
-using MiniExcelLib.Core;
+using Apache.Luovell.Core;
 
-namespace MiniExcelLib.Csv;
+namespace Apache.Luovell.Csv;
 
 public class CsvConfiguration : MiniExcelBaseConfiguration
 {

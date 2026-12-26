@@ -1,9 +1,9 @@
 using ClosedXML.Excel;
-using MiniExcelLib.OpenXml.Models;
-using MiniExcelLib.OpenXml.Tests.Utils;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.OpenXml.Models;
+using Apache.Luovell.OpenXml.Tests.Utils;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Issues;
+namespace Apache.Luovell.OpenXml.Tests.Issues;
 
 // #1622: GetSheetDimensions threw IndexOutOfRangeException on <dimension ref="A1"/>
 public class Issue1622Tests

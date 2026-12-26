@@ -1,7 +1,7 @@
-using MiniExcelLib.Core.Helpers;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.Core.Helpers;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Helpers;
+namespace Apache.Luovell.OpenXml.Tests.Helpers;
 
 public class ImageHelperTests
 {

@@ -1,7 +1,7 @@
 using System.Xml.Linq;
 using ClosedXML.Excel;
 
-namespace MiniExcelLib.OpenXml.Tests.Templates;
+namespace Apache.Luovell.OpenXml.Tests.Templates;
 
 // https://github.com/apache/luovell/issues/1125
 public class TemplateDictionaryTypesTests

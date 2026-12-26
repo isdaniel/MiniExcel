@@ -1,7 +1,7 @@
-using MiniExcelLib.OpenXml.Tests.Helpers;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.OpenXml.Tests.Helpers;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Configuration;
+namespace Apache.Luovell.OpenXml.Tests.Configuration;
 
 /// <summary>
 /// <c>OpenXmlConfiguration.CompressionLevel</c> (#1087): the level every part written by the exporter is compressed with.

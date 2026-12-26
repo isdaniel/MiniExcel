@@ -1,6 +1,6 @@
-﻿using System.Drawing;
+using System.Drawing;
 
-namespace MiniExcelLib.OpenXml.Styles.Builder;
+namespace Apache.Luovell.OpenXml.Styles.Builder;
 
 internal partial class DefaultSheetStyleBuilder(SheetStyleBuilderContext context, OpenXmlStyleOptions styleOptions) : SheetStyleBuilderBase(context)
 {

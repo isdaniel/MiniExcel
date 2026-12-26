@@ -1,6 +1,6 @@
 using System.Drawing;
 
-namespace MiniExcelLib.OpenXml.Picture;
+namespace Apache.Luovell.OpenXml.Picture;
 
 public class MiniExcelPicture
 {

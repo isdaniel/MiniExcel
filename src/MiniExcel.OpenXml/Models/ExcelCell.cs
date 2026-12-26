@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Models;
+namespace Apache.Luovell.OpenXml.Models;
 
 /// <summary>
 /// A worksheet cell together with the metadata that row queries leave out.

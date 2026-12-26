@@ -1,7 +1,7 @@
-﻿using MiniExcelLib.Core.Attributes;
-using MiniExcelLib.Core.Enums;
+using Apache.Luovell.Core.Attributes;
+using Apache.Luovell.Core.Enums;
 
-namespace MiniExcelLib.Core;
+namespace Apache.Luovell.Core;
 
 public interface IMiniExcelConfiguration;
 

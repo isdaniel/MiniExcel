@@ -5,7 +5,7 @@
         <Version>0.1.1-preview.1</Version>
         <Title>MiniPdf</Title>
         <PackageTags>dotnet;pdf;excel;word;powerpoint;converter;luovell;</PackageTags>
-        <Description>MiniPdf has been donated to the Apache Incubator and is now Apache Luovell (incubating). This compatibility package depends on Apache.Luovell.</Description>
+        <Description>MiniPdf compatibility package. Not recommended for new projects and may be removed in a future release. Install Apache.Luovell instead.</Description>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <IncludeSymbols>false</IncludeSymbols>
         <PackageReadmeFile>README.nuget.md</PackageReadmeFile>

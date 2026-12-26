@@ -1,4 +1,4 @@
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 // Unhinted outlines decoded from the OpenType glyf/loca specification.
 internal sealed class TrueTypeGlyphReader

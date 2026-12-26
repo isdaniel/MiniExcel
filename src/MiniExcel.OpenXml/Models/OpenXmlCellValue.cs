@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.Styles;
+using Apache.Luovell.OpenXml.Styles;
 
-namespace MiniExcelLib.OpenXml.Models;
+namespace Apache.Luovell.OpenXml.Models;
 
 /// <summary>
 /// A value to export together with a formula or style of its own, overriding the column's settings for that cell.

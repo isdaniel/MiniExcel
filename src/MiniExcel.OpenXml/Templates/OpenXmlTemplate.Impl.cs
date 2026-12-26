@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Templates;
+namespace Apache.Luovell.OpenXml.Templates;
 
 internal partial class OpenXmlTemplate
 {

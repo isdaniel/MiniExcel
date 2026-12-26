@@ -1,4 +1,4 @@
-﻿namespace MiniSoftware.Common.Enums
+namespace Apache.Luovell.Common.Enums
 {
     public enum Extension
     {

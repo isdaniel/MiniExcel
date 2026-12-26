@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace MiniExcelLib.OpenXml.Tests.Helpers;
+namespace Apache.Luovell.OpenXml.Tests.Helpers;
 
 /// <summary>
 /// Reads how every entry of a zip file was compressed, straight from the central directory,

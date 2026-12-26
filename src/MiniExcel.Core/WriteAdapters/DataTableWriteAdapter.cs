@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.Core.WriteAdapters;
+namespace Apache.Luovell.Core.WriteAdapters;
 
 internal class DataTableWriteAdapter(DataTable dataTable, MiniExcelBaseConfiguration configuration) : IMiniExcelWriteAdapter
 {

@@ -1,6 +1,6 @@
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Issues;
+namespace Apache.Luovell.OpenXml.Tests.Issues;
 
 public class MiniExcelGiteeIssuesAsyncTests
 {

@@ -1,4 +1,4 @@
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 /// <summary>
 /// Represents a PDF document that can contain pages with text content.

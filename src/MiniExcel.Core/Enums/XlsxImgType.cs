@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.Core.Enums;
+namespace Apache.Luovell.Core.Enums;
 
 /// <summary>
 /// Excel image display mode (whether the image aligns/scales with cells).

@@ -1,9 +1,9 @@
 #! /bin/bash
 
-#:package MiniExcel@2.0.0-preview.4
+#:project ../../src/MiniExcel/MiniExcel.csproj
 
-using MiniExcelLib;
-using MiniExcelLib.OpenXml;
+using Apache.Luovell;
+using Apache.Luovell.OpenXml;
 
 object[] data = 
 [ 
@@ -11,5 +11,5 @@ object[] data =
 	new { Name = "Jane", Surname = "Doe", Age = 21 }
 ];
 
-MiniExcel.Exporters.GetOpenXmlExporter().Export("test.xlsx", data);
+MiniExcelV2.Exporters.GetOpenXmlExporter().Export("test.xlsx", data);
 Console.WriteLine("Document saved succesfully");

@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.Core;
+namespace Apache.Luovell.Core;
 
 public abstract class MiniExcelDataReaderBase : IMiniExcelDataReader
 {

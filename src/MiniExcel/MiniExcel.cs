@@ -1,17 +1,17 @@
-﻿using System.Data;
-using MiniExcelLib;
-using MiniExcelLib.Csv;
-using MiniExcelLib.OpenXml;
-using MiniExcelLib.OpenXml.Models;
-using MiniExcelLib.OpenXml.Picture;
+using System.Data;
+using Apache.Luovell;
+using Apache.Luovell.Csv;
+using Apache.Luovell.OpenXml;
+using Apache.Luovell.OpenXml.Models;
+using Apache.Luovell.OpenXml.Picture;
 using Zomp.SyncMethodGenerator;
 
-using NewOpenXmlConfiguration = MiniExcelLib.OpenXml.OpenXmlConfiguration;
-using NewCsvConfiguration = MiniExcelLib.Csv.CsvConfiguration;
-using MiniExcelDataReader = MiniExcelLib.Core.MiniExcelDataReaderBase;
+using NewOpenXmlConfiguration = Apache.Luovell.OpenXml.OpenXmlConfiguration;
+using NewCsvConfiguration = Apache.Luovell.Csv.CsvConfiguration;
+using MiniExcelDataReader = Apache.Luovell.Core.MiniExcelDataReaderBase;
 
 // ReSharper disable once CheckNamespace
-namespace MiniExcelLibs;
+namespace Apache.Luovell;
 
 /// <summary>
 /// This class is a facade containing the methods' signatures from the V1 API, preserved for backwards compatibility.

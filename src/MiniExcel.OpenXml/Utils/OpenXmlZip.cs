@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 
-namespace MiniExcelLib.OpenXml.Utils;
+namespace Apache.Luovell.OpenXml.Utils;
 
 /// Copied & modified from ExcelDataReader ZipWorker @MIT License
 internal sealed partial class OpenXmlZip : IDisposable, IAsyncDisposable

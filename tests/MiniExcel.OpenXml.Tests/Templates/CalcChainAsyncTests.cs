@@ -1,9 +1,9 @@
 using System.Xml.Linq;
 using ClosedXML.Excel;
-using MiniExcelLib.OpenXml.Constants;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.OpenXml.Constants;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Templates;
+namespace Apache.Luovell.OpenXml.Tests.Templates;
 
 public class CalcChainAsyncTests
 {

@@ -1,7 +1,7 @@
 using System.Reflection;
-using MiniExcelLib.OpenXml.FluentMapping;
+using Apache.Luovell.OpenXml.FluentMapping;
 
-namespace MiniExcelLib.OpenXml.Tests.FluentMapping
+namespace Apache.Luovell.OpenXml.Tests.FluentMapping
 {
     public class MiniExcelMappingTests
     {
@@ -455,7 +455,7 @@ namespace MiniExcelLib.OpenXml.Tests.FluentMapping
             var gridProp = departmentMapping.GetType().GetProperty("OptimizedCellGrid", BindingFlags.Instance | BindingFlags.Public);
             var grid = gridProp?.GetValue(departmentMapping) as Array;
             Assert.NotNull(grid);
-            var handlerType = typeof(MappingRegistry).Assembly.GetType("MiniExcelLib.OpenXml.FluentMapping.OptimizedCellHandler");
+            var handlerType = typeof(MappingRegistry).Assembly.GetType("Apache.Luovell.OpenXml.FluentMapping.OptimizedCellHandler");
             Assert.NotNull(handlerType);
             var valueSetterProperty = handlerType!.GetProperty("ValueSetter", BindingFlags.Instance | BindingFlags.Public);
             var propertyNameProperty = handlerType.GetProperty("PropertyName", BindingFlags.Instance | BindingFlags.Public);

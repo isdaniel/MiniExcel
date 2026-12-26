@@ -1,10 +1,10 @@
 using System.Xml.Linq;
 using ClosedXML.Excel;
-using MiniExcelLib.OpenXml.Models;
-using MiniExcelLib.OpenXml.Tests.Utils;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.OpenXml.Models;
+using Apache.Luovell.OpenXml.Tests.Utils;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Issues;
+namespace Apache.Luovell.OpenXml.Tests.Issues;
 
 // https://github.com/apache/luovell/issues/1225
 public class Issue1225Tests

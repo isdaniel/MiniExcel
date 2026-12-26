@@ -4,7 +4,7 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-		<RootNamespace>MiniExcelLib.Samples.MinimalApis</RootNamespace>
+		<RootNamespace>Apache.Luovell.Samples.MinimalApis</RootNamespace>
 	</PropertyGroup>
 
     <ItemGroup>

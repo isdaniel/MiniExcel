@@ -1,4 +1,4 @@
-namespace MiniSoftware.Utility
+namespace Apache.Luovell.Utility
 {
     public enum TargetFrameType
     {

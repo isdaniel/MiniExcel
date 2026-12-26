@@ -1,8 +1,8 @@
-﻿using MiniExcelLib.Core;
-using MiniExcelLib.Core.WriteAdapters;
-using IMiniExcelWriter = MiniExcelLib.Core.Abstractions.IMiniExcelWriter;
+using Apache.Luovell.Core;
+using Apache.Luovell.Core.WriteAdapters;
+using IMiniExcelWriter = Apache.Luovell.Core.Abstractions.IMiniExcelWriter;
 
-namespace MiniExcelLib.Csv;
+namespace Apache.Luovell.Csv;
 
 internal sealed partial class CsvWriter : IMiniExcelWriter, IDisposable, IAsyncDisposable
 {

@@ -5,7 +5,7 @@
         <Version>0.9.2-preview.1</Version>
         <Title>MiniWord</Title>
         <PackageTags>dotnet;word;docx;template;openxml;luovell;</PackageTags>
-        <Description>MiniWord has been donated to the Apache Incubator and is now Apache Luovell (incubating). This compatibility package depends on Apache.Luovell.</Description>
+        <Description>MiniWord compatibility package. Not recommended for new projects and may be removed in a future release. Install Apache.Luovell instead.</Description>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <IncludeSymbols>false</IncludeSymbols>
         <PackageReadmeFile>README.nuget.md</PackageReadmeFile>

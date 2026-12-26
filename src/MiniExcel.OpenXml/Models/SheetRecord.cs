@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Models;
+namespace Apache.Luovell.OpenXml.Models;
 
 internal sealed class SheetRecord(string name, string? state, uint id, string? rid, bool active)
 {

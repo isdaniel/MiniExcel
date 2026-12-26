@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.Models;
+using Apache.Luovell.OpenXml.Models;
 
-namespace MiniExcelLib.OpenXml.Tests.MultipleSheets;
+namespace Apache.Luovell.OpenXml.Tests.MultipleSheets;
 
 [MiniExcelSheet(Name = "Users")]
 internal class UserDto

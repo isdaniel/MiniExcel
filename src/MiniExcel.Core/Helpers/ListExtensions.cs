@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.Core.Helpers;
+namespace Apache.Luovell.Core.Helpers;
 
 internal static class ListExtensions
 {

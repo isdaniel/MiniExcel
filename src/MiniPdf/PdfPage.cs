@@ -1,4 +1,4 @@
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 /// <summary>
 /// Represents an image to be rendered on a PDF page.

@@ -1,7 +1,8 @@
 // ReSharper disable once CheckNamespace
 namespace MiniExcelLibs.OpenXml;
 
-public sealed class OpenXmlConfiguration : MiniExcelLib.OpenXml.OpenXmlConfiguration, IConfiguration
+[Obsolete("This compatibility type will be removed in a future release. Use Apache.Luovell.OpenXml.OpenXmlConfiguration instead.")]
+public sealed class OpenXmlConfiguration : Apache.Luovell.OpenXml.OpenXmlConfiguration, Apache.Luovell.IConfiguration
 {
     public OpenXmlConfiguration()
     {
@@ -24,18 +25,19 @@ public sealed class OpenXmlConfiguration : MiniExcelLib.OpenXml.OpenXmlConfigura
     {
         get => base.TableStyles switch
         {
-            MiniExcelLib.OpenXml.TableStyles.Default => TableStyles.Default,
+            Apache.Luovell.OpenXml.TableStyles.Default => TableStyles.Default,
             _ => TableStyles.None
         };
         set => base.TableStyles = value switch
         {
-            TableStyles.Default => MiniExcelLib.OpenXml.TableStyles.Default,
-            _ => MiniExcelLib.OpenXml.TableStyles.None
+            TableStyles.Default => Apache.Luovell.OpenXml.TableStyles.Default,
+            _ => Apache.Luovell.OpenXml.TableStyles.None
         };
     }
 }
 
-public sealed class OpenXmlStyleOptions : MiniExcelLib.OpenXml.Styles.OpenXmlStyleOptions
+[Obsolete("This compatibility type will be removed in a future release. Use Apache.Luovell.OpenXml.Styles.OpenXmlStyleOptions instead.")]
+public sealed class OpenXmlStyleOptions : Apache.Luovell.OpenXml.Styles.OpenXmlStyleOptions
 {
     public new OpenXmlHeaderStyle? HeaderStyle
     {
@@ -51,15 +53,15 @@ public sealed class OpenXmlStyleOptions : MiniExcelLib.OpenXml.Styles.OpenXmlSty
     {
         get => base.HorizontalAlignment switch
         {
-            MiniExcelLib.Core.Enums.HorizontalCellAlignment.Right => HorizontalCellAlignment.Right,
-            MiniExcelLib.Core.Enums.HorizontalCellAlignment.Center => HorizontalCellAlignment.Center,
+            Apache.Luovell.Core.Enums.HorizontalCellAlignment.Right => HorizontalCellAlignment.Right,
+            Apache.Luovell.Core.Enums.HorizontalCellAlignment.Center => HorizontalCellAlignment.Center,
             _ => HorizontalCellAlignment.Left
         };
         set => base.HorizontalAlignment = value switch
         {
-            HorizontalCellAlignment.Right => MiniExcelLib.Core.Enums.HorizontalCellAlignment.Right,
-            HorizontalCellAlignment.Center => MiniExcelLib.Core.Enums.HorizontalCellAlignment.Center,
-            _ => MiniExcelLib.Core.Enums.HorizontalCellAlignment.Left
+            HorizontalCellAlignment.Right => Apache.Luovell.Core.Enums.HorizontalCellAlignment.Right,
+            HorizontalCellAlignment.Center => Apache.Luovell.Core.Enums.HorizontalCellAlignment.Center,
+            _ => Apache.Luovell.Core.Enums.HorizontalCellAlignment.Left
         };
     }
 
@@ -67,34 +69,35 @@ public sealed class OpenXmlStyleOptions : MiniExcelLib.OpenXml.Styles.OpenXmlSty
     {
         get => base.VerticalAlignment switch
         {
-            MiniExcelLib.Core.Enums.VerticalCellAlignment.Top => VerticalCellAlignment.Top,
-            MiniExcelLib.Core.Enums.VerticalCellAlignment.Center => VerticalCellAlignment.Center,
+            Apache.Luovell.Core.Enums.VerticalCellAlignment.Top => VerticalCellAlignment.Top,
+            Apache.Luovell.Core.Enums.VerticalCellAlignment.Center => VerticalCellAlignment.Center,
             _ => VerticalCellAlignment.Bottom
         };
         set => base.VerticalAlignment = value switch
         {
-            VerticalCellAlignment.Top => MiniExcelLib.Core.Enums.VerticalCellAlignment.Top,
-            VerticalCellAlignment.Center => MiniExcelLib.Core.Enums.VerticalCellAlignment.Center,
-            _ => MiniExcelLib.Core.Enums.VerticalCellAlignment.Bottom
+            VerticalCellAlignment.Top => Apache.Luovell.Core.Enums.VerticalCellAlignment.Top,
+            VerticalCellAlignment.Center => Apache.Luovell.Core.Enums.VerticalCellAlignment.Center,
+            _ => Apache.Luovell.Core.Enums.VerticalCellAlignment.Bottom
         };
     }
 }
 
-public sealed class OpenXmlHeaderStyle : MiniExcelLib.OpenXml.Styles.OpenXmlHeaderStyle
+[Obsolete("This compatibility type will be removed in a future release. Use Apache.Luovell.OpenXml.Styles.OpenXmlHeaderStyle instead.")]
+public sealed class OpenXmlHeaderStyle : Apache.Luovell.OpenXml.Styles.OpenXmlHeaderStyle
 {
     public new HorizontalCellAlignment HorizontalAlignment
     {
         get => base.HorizontalAlignment switch
         {
-            MiniExcelLib.Core.Enums.HorizontalCellAlignment.Right => HorizontalCellAlignment.Right,
-            MiniExcelLib.Core.Enums.HorizontalCellAlignment.Center => HorizontalCellAlignment.Center,
+            Apache.Luovell.Core.Enums.HorizontalCellAlignment.Right => HorizontalCellAlignment.Right,
+            Apache.Luovell.Core.Enums.HorizontalCellAlignment.Center => HorizontalCellAlignment.Center,
             _ => HorizontalCellAlignment.Left
         };
         set => base.HorizontalAlignment = value switch
         {
-            HorizontalCellAlignment.Right => MiniExcelLib.Core.Enums.HorizontalCellAlignment.Right,
-            HorizontalCellAlignment.Center => MiniExcelLib.Core.Enums.HorizontalCellAlignment.Center,
-            _ => MiniExcelLib.Core.Enums.HorizontalCellAlignment.Left
+            HorizontalCellAlignment.Right => Apache.Luovell.Core.Enums.HorizontalCellAlignment.Right,
+            HorizontalCellAlignment.Center => Apache.Luovell.Core.Enums.HorizontalCellAlignment.Center,
+            _ => Apache.Luovell.Core.Enums.HorizontalCellAlignment.Left
         };
     }
 
@@ -102,19 +105,24 @@ public sealed class OpenXmlHeaderStyle : MiniExcelLib.OpenXml.Styles.OpenXmlHead
     {
         get => base.VerticalAlignment switch
         {
-            MiniExcelLib.Core.Enums.VerticalCellAlignment.Top => VerticalCellAlignment.Top,
-            MiniExcelLib.Core.Enums.VerticalCellAlignment.Center => VerticalCellAlignment.Center,
+            Apache.Luovell.Core.Enums.VerticalCellAlignment.Top => VerticalCellAlignment.Top,
+            Apache.Luovell.Core.Enums.VerticalCellAlignment.Center => VerticalCellAlignment.Center,
             _ => VerticalCellAlignment.Bottom
         };
         set => base.VerticalAlignment = value switch
         {
-            VerticalCellAlignment.Top => MiniExcelLib.Core.Enums.VerticalCellAlignment.Top,
-            VerticalCellAlignment.Center => MiniExcelLib.Core.Enums.VerticalCellAlignment.Center,
-            _ => MiniExcelLib.Core.Enums.VerticalCellAlignment.Bottom
+            VerticalCellAlignment.Top => Apache.Luovell.Core.Enums.VerticalCellAlignment.Top,
+            VerticalCellAlignment.Center => Apache.Luovell.Core.Enums.VerticalCellAlignment.Center,
+            _ => Apache.Luovell.Core.Enums.VerticalCellAlignment.Bottom
         };
     }
 }
 
+[Obsolete("This compatibility enum will be removed in a future release. Use Apache.Luovell.OpenXml.TableStyles instead.")]
 public enum TableStyles { None, Default }
+
+[Obsolete("This compatibility enum will be removed in a future release. Use Apache.Luovell.Core.Enums.HorizontalCellAlignment instead.")]
 public enum HorizontalCellAlignment { Left, Center, Right }
+
+[Obsolete("This compatibility enum will be removed in a future release. Use Apache.Luovell.Core.Enums.VerticalCellAlignment instead.")]
 public enum VerticalCellAlignment { Bottom, Center, Top }

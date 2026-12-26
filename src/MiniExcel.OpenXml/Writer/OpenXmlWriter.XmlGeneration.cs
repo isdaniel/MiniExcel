@@ -1,7 +1,7 @@
-using MiniExcelLib.Core.Exceptions;
-using static MiniExcelLib.Core.Helpers.ImageHelper;
+using Apache.Luovell.Core.Exceptions;
+using static Apache.Luovell.Core.Helpers.ImageHelper;
 
-namespace MiniExcelLib.OpenXml.Writer;
+namespace Apache.Luovell.OpenXml.Writer;
 
 internal partial class OpenXmlWriter
 {

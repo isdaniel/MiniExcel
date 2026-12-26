@@ -1,6 +1,6 @@
 using System.Resources;
 
-namespace MiniExcelLib.Core.Attributes;
+namespace Apache.Luovell.Core.Attributes;
 
 public class MiniExcelColumnNameAttribute(string columnName, string[]? aliases = null) : MiniExcelAttributeBase
 {

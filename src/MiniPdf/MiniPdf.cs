@@ -1,6 +1,6 @@
 using System.IO.Compression;
 
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 /// <summary>
 /// Options for Office-to-PDF conversion.

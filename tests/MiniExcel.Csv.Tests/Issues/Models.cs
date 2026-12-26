@@ -1,4 +1,4 @@
-namespace MiniExcelLib.Csv.Tests.Issues;
+namespace Apache.Luovell.Csv.Tests.Issues;
 
 internal class Issue89Dto
 {

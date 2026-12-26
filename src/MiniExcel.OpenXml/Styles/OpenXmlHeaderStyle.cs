@@ -1,6 +1,6 @@
 using System.Drawing;
 
-namespace MiniExcelLib.OpenXml.Styles;
+namespace Apache.Luovell.OpenXml.Styles;
 
 public class OpenXmlHeaderStyle
 {

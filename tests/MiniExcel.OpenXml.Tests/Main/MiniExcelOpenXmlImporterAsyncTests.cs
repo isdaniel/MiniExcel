@@ -1,10 +1,10 @@
 using ClosedXML.Excel;
 using ExcelDataReader;
-using MiniExcelLib.Core.Exceptions;
-using MiniExcelLib.OpenXml.Tests.Utils;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.Core.Exceptions;
+using Apache.Luovell.OpenXml.Tests.Utils;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Main;
+namespace Apache.Luovell.OpenXml.Tests.Main;
 
 public class MiniExcelOpenXmlImporterAsyncTests
 {

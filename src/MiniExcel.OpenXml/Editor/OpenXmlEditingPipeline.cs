@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.Styles;
+using Apache.Luovell.OpenXml.Styles;
 
-namespace MiniExcelLib.OpenXml.Editor;
+namespace Apache.Luovell.OpenXml.Editor;
 
 /// <summary>
 /// Represents a pipeline for editing Excel files with a fluent API.

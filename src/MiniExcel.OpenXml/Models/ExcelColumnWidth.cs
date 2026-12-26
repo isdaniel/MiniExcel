@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Models;
+namespace Apache.Luovell.OpenXml.Models;
 
 public sealed class ExcelColumnWidth(int index, double width, bool hidden = false)
 {

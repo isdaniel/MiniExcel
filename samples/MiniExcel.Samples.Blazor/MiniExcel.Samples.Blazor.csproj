@@ -5,7 +5,7 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
-		<RootNamespace>MiniExcelLib.Samples.Blazor</RootNamespace>
+		<RootNamespace>Apache.Luovell.Samples.Blazor</RootNamespace>
     </PropertyGroup>
 
     <ItemGroup>

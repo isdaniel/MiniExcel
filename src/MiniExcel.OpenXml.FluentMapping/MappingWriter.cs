@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.Writer;
+using Apache.Luovell.OpenXml.Writer;
 
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 internal static partial class MappingWriter<T> where T : class
 {

@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 
-namespace MiniExcelLib.Core.Helpers;
+namespace Apache.Luovell.Core.Helpers;
 
 /// <summary>
 /// Optimized collection access utilities to reduce code duplication across mapping components.

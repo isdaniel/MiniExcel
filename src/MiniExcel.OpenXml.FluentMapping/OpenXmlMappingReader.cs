@@ -1,7 +1,7 @@
-using MiniExcelLib.OpenXml.Reader;
-using MiniExcelLib.OpenXml.Styles;
+using Apache.Luovell.OpenXml.Reader;
+using Apache.Luovell.OpenXml.Styles;
 
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 internal partial class OpenXmlMappingReader(OpenXmlZip archive, IMiniExcelConfiguration? configuration) : OpenXmlReader(archive, configuration)
 {

@@ -1,4 +1,4 @@
-namespace MiniExcelLib.Tests.Common.Utils;
+namespace Apache.Luovell.Tests.Common.Utils;
 
 public class SimpleProgress: IProgress<int>
 {

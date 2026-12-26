@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.Reader;
+using Apache.Luovell.OpenXml.Reader;
 
-namespace MiniExcelLib.OpenXml;
+namespace Apache.Luovell.OpenXml;
 
 public sealed class OpenXmlDataReader : MiniExcelDataReaderBase
 {

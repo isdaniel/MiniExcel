@@ -1,6 +1,6 @@
-using MiniExcelLib.Core;
+using Apache.Luovell.Core;
 
 // ReSharper disable once CheckNamespace
-namespace MiniExcelLibs;
+namespace Apache.Luovell;
 
 public interface IConfiguration : IMiniExcelConfiguration;

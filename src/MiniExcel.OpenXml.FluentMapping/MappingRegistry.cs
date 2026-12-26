@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.FluentMapping.Configuration;
+using Apache.Luovell.OpenXml.FluentMapping.Configuration;
 
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 public sealed class MappingRegistry
 {

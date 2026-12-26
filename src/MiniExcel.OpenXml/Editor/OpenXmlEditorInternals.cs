@@ -1,7 +1,7 @@
 using System.Drawing;
-using MiniExcelLib.OpenXml.Styles;
+using Apache.Luovell.OpenXml.Styles;
 
-namespace MiniExcelLib.OpenXml.Editor;
+namespace Apache.Luovell.OpenXml.Editor;
 
 public sealed partial class OpenXmlEditorInternals
 {

@@ -1,4 +1,4 @@
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 /// <summary>
 /// Represents an RGB color for PDF text rendering.

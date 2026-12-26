@@ -1,7 +1,7 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <RootNamespace>MiniExcelLib.OpenXml.FluentMapping</RootNamespace>
+        <RootNamespace>Apache.Luovell.OpenXml.FluentMapping</RootNamespace>
     </PropertyGroup>
 
     <PropertyGroup>

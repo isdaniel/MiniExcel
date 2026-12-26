@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.OpenXml.Styles.Builder;
+namespace Apache.Luovell.OpenXml.Styles.Builder;
 
 internal partial interface ISheetStyleBuilder
 {

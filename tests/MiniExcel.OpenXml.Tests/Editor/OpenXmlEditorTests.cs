@@ -1,8 +1,8 @@
 using System.Drawing;
 using ClosedXML.Excel;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Editor;
+namespace Apache.Luovell.OpenXml.Tests.Editor;
 
 public class OpenXmlEditorTests
 {

@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Helpers;
+namespace Apache.Luovell.OpenXml.Helpers;
 
 /// <summary>
 /// Utility class for formatting cell values consistently across the mapping system.

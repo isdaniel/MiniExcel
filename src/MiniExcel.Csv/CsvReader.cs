@@ -1,9 +1,9 @@
-using MiniExcelLib.Core;
-using MiniExcelLib.Core.Exceptions;
-using IMiniExcelReader = MiniExcelLib.Core.Abstractions.IMiniExcelReader;
-using MiniExcelMapper = MiniExcelLib.Core.Reflection.MiniExcelMapper;
+using Apache.Luovell.Core;
+using Apache.Luovell.Core.Exceptions;
+using IMiniExcelReader = Apache.Luovell.Core.Abstractions.IMiniExcelReader;
+using MiniExcelMapper = Apache.Luovell.Core.Reflection.MiniExcelMapper;
 
-namespace MiniExcelLib.Csv;
+namespace Apache.Luovell.Csv;
 
 internal sealed partial class CsvReader : IMiniExcelReader
 {

@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.Reader;
+using Apache.Luovell.OpenXml.Reader;
 
-namespace MiniExcelLib.OpenXml.Templates;
+namespace Apache.Luovell.OpenXml.Templates;
 
 internal partial class OpenXmlTemplate
 {

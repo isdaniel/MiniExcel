@@ -2,10 +2,10 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
-using MiniExcelLib.Core.Exceptions;
-using MiniExcelLib.Core.Reflection;
+using Apache.Luovell.Core.Exceptions;
+using Apache.Luovell.Core.Reflection;
 
-namespace MiniExcelLib.OpenXml.Tests.Reflection;
+namespace Apache.Luovell.OpenXml.Tests.Reflection;
 
 public class MemberAccessorCacheTests
 {

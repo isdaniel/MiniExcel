@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.FluentMapping.Configuration;
+namespace Apache.Luovell.OpenXml.FluentMapping.Configuration;
 
 public interface IMappingConfiguration<T>
 {

@@ -1,7 +1,7 @@
-using MiniExcelLib.Core;
+using Apache.Luovell.Core;
 
 // ReSharper disable once CheckNamespace
-namespace MiniExcelLib.Csv;
+namespace Apache.Luovell.Csv;
 
 public static class ProviderExtensions
 {

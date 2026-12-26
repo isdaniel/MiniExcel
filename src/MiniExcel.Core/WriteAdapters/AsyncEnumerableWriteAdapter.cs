@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.Core.WriteAdapters;
+namespace Apache.Luovell.Core.WriteAdapters;
 
 internal sealed class AsyncEnumerableWriteAdapter<T>(IAsyncEnumerable<T> values, MiniExcelBaseConfiguration configuration) : IMiniExcelWriteAdapterAsync
 {

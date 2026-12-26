@@ -1,9 +1,9 @@
 ﻿using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
-using MiniExcelLib.OpenXml.Models;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.OpenXml.Models;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Configuration;
+namespace Apache.Luovell.OpenXml.Tests.Configuration;
 
 public class MiniExcelAutoAdjustWidthTests
 {

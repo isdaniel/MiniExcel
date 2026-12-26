@@ -1,4 +1,4 @@
-namespace MiniExcelLib.Csv.Tests.Issues;
+namespace Apache.Luovell.Csv.Tests.Issues;
 
 public class GiteeIssuesTests
 {
@@ -8,7 +8,7 @@ public class GiteeIssuesTests
     [Fact]
     public void TestIssueI4X92G()
     {
-        using var file = AutoDeletingPath.Create(ExcelType.Csv);
+        using var file = AutoDeletingPath.Create(FileType.Csv);
         var path = file.ToString();
 
         {
@@ -71,7 +71,7 @@ public class GiteeIssuesTests
     [Fact]
     public void TestIssueI4Wda9()
     {
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         var value = new DataTable();
         {
             value.Columns.Add("\"name\"");

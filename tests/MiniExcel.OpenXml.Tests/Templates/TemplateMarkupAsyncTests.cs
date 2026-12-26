@@ -1,8 +1,8 @@
 using ClosedXML.Excel;
-using MiniExcelLib.OpenXml.Tests.Utils;
-using MiniExcelLib.Tests.Common.Utils;
+using Apache.Luovell.OpenXml.Tests.Utils;
+using Apache.Luovell.Tests.Common.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Templates;
+namespace Apache.Luovell.OpenXml.Tests.Templates;
 
 /// <summary>
 /// Smoke tests for the asynchronous entry points of <see cref="TemplateMarkupTests"/> (issue #1088). The sync methods are

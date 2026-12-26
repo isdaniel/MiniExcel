@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Constants;
+namespace Apache.Luovell.OpenXml.Constants;
 
 internal static class ExcelDataTypes
 {

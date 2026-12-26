@@ -1,4 +1,4 @@
-﻿namespace MiniExcelLib.OpenXml.Helpers;
+namespace Apache.Luovell.OpenXml.Helpers;
 
 /// <summary> XmlEncoder MIT Copyright ©2021 from https://github.com/ClosedXML </summary>
 internal static partial class XmlHelper

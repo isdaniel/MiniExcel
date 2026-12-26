@@ -1,10 +1,10 @@
-﻿using System;
+using System;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
-using MiniSoftware.Common.Enums;
-using MiniSoftware.Extensions;
+using Apache.Luovell.Common.Enums;
+using Apache.Luovell.Extensions;
 
-namespace MiniSoftware
+namespace Apache.Luovell
 {
     public enum MiniWordPictureWrappingType
     {

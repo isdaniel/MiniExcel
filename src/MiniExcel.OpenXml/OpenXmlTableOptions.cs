@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml;
+namespace Apache.Luovell.OpenXml;
 
 /// <summary>
 /// Exports each sheet's data as an Excel table. Set it on <see cref="OpenXmlConfiguration.Table"/>.

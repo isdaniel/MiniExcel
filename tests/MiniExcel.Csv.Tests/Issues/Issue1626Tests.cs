@@ -1,6 +1,6 @@
 using System.Dynamic;
 
-namespace MiniExcelLib.Csv.Tests.Issues;
+namespace Apache.Luovell.Csv.Tests.Issues;
 
 // https://github.com/apache/luovell/issues/1626
 public class Issue1626Tests
@@ -64,7 +64,7 @@ public class Issue1626Tests
     [Fact]
     public async Task AsyncEnumerableDictionaryRowWithoutAKeyGetsAnEmptyField()
     {
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         var rowsWritten = await _csvExporter.ExportAsync(path.FilePath, GetValues());
 
         Assert.Equal(3, rowsWritten);
@@ -100,7 +100,7 @@ public class Issue1626Tests
 
     private async Task<string> ExportAsync(object values, bool useAsync)
     {
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
 
         var rowsWritten = useAsync
             ? await _csvExporter.ExportAsync(path.FilePath, values)

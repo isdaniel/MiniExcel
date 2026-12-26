@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace MiniExcelLib.OpenXml.Tests.Issues;
+namespace Apache.Luovell.OpenXml.Tests.Issues;
 
 internal enum DescriptionEnum
 {

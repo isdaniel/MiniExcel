@@ -1,7 +1,7 @@
-using MiniExcelLib.OpenXml.FluentMapping.Configuration;
-using MiniExcelLib.OpenXml.FluentMapping.Helpers;
+using Apache.Luovell.OpenXml.FluentMapping.Configuration;
+using Apache.Luovell.OpenXml.FluentMapping.Helpers;
 
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 /// <summary>
 /// Compiles mapping configurations into optimized runtime representations for efficient Excel read/write operations.

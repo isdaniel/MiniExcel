@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml.Tests.Cells;
+namespace Apache.Luovell.OpenXml.Tests.Cells;
 
 public class QueryCellsWithMetadataTests
 {

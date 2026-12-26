@@ -1,6 +1,6 @@
-using MiniExcelLib.OpenXml.FluentMapping.Helpers;
+using Apache.Luovell.OpenXml.FluentMapping.Helpers;
 
-namespace MiniExcelLib.OpenXml.FluentMapping;
+namespace Apache.Luovell.OpenXml.FluentMapping;
 
 /// <summary>
 /// Helper class for extracting mapping metadata using reflection.

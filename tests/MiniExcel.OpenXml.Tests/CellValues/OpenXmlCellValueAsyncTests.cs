@@ -1,9 +1,9 @@
 using System.Drawing;
 using System.Xml.Linq;
 using ClosedXML.Excel;
-using MiniExcelLib.OpenXml.Models;
+using Apache.Luovell.OpenXml.Models;
 
-namespace MiniExcelLib.OpenXml.Tests.CellValues;
+namespace Apache.Luovell.OpenXml.Tests.CellValues;
 
 public class OpenXmlCellValueAsyncTests
 {

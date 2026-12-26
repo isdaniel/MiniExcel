@@ -1,4 +1,4 @@
-namespace MiniExcelLib.OpenXml;
+namespace Apache.Luovell.OpenXml;
 
 [AttributeUsage(AttributeTargets.Class)]
 public class MiniExcelSheetAttribute : Attribute

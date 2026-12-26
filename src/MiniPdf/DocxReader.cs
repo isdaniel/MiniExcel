@@ -4,7 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Xml.Linq;
 
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 /// <summary>
 /// Reads basic content from Word (.docx) files.

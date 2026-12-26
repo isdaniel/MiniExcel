@@ -2,7 +2,7 @@ using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace MiniSoftware;
+namespace Apache.Luovell;
 
 internal sealed class LowMemoryWorkbook : IDisposable
 {

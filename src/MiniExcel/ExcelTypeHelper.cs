@@ -1,5 +1,5 @@
 // ReSharper disable CheckNamespace
-namespace MiniExcelLibs;
+namespace Apache.Luovell;
 
 internal static class ExcelTypeHelper
 {
