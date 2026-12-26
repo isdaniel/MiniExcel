@@ -5,6 +5,41 @@ public class CsvDataReaderTests
     private readonly CsvImporter _csvImporter = MiniExcelV2.Importers.GetCsvImporter();
 
     [Fact]
+    public void GetReader_WithCustomSeparatorFromPath_AppliesConfiguration()
+    {
+        var path = PathHelper.GetFile("csv/TestDataReaderCustomSeparator.csv");
+        var configuration = new MiniExcelLibs.Csv.CsvConfiguration { Seperator = ';' };
+        using var reader = MiniExcelLibs.MiniExcel.GetReader(path, useHeaderRow: true, configuration: configuration);
+
+        Assert.Equal(2, reader.FieldCount);
+        Assert.Equal("Name", reader.GetName(0));
+        Assert.Equal("Age", reader.GetName(1));
+        Assert.True(reader.Read());
+        Assert.Equal("John", reader.GetString(0));
+        Assert.Equal(30, reader.GetInt32(1));
+    }
+
+    [Fact]
+    public void GetReader_WithCustomSeparatorFromStream_AppliesConfiguration()
+    {
+        var path = PathHelper.GetFile("csv/TestDataReaderCustomSeparator.csv");
+        using var stream = File.OpenRead(path);
+        var configuration = new MiniExcelLibs.Csv.CsvConfiguration { Seperator = ';' };
+        using (var reader = MiniExcelLibs.MiniExcel.GetReader(
+            stream, useHeaderRow: true, excelType: MiniExcelLibs.ExcelType.CSV, configuration: configuration))
+        {
+            Assert.Equal(2, reader.FieldCount);
+            Assert.Equal("Name", reader.GetName(0));
+            Assert.Equal("Age", reader.GetName(1));
+            Assert.True(reader.Read());
+            Assert.Equal("John", reader.GetString(0));
+            Assert.Equal(30, reader.GetInt32(1));
+        }
+
+        Assert.True(stream.CanRead);
+    }
+
+    [Fact]
     public void GetDataReader_WithSimpleData_ReturnsValidDataReader()
     {
         var path = PathHelper.GetFile("csv/TestDataReaderHeader.csv");

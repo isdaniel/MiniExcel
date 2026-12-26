@@ -42,7 +42,7 @@ public static partial class MiniExcel
         return type switch
         {
             ExcelType.XLSX => ExcelImporter.GetDataReader(path, useHeaderRow, sheetName, startCell, configuration as NewOpenXmlConfiguration),
-            ExcelType.CSV => CsvImporter.GetDataReader(path, useHeaderRow),
+            ExcelType.CSV => CsvImporter.GetDataReader(path, useHeaderRow, configuration as NewCsvConfiguration),
             _ => throw new NotSupportedException($"Type {type} is not a valid Excel type")
         };
     }
@@ -53,7 +53,7 @@ public static partial class MiniExcel
         return type switch
         {
             ExcelType.XLSX => ExcelImporter.GetDataReader(stream, useHeaderRow, sheetName, startCell, configuration as NewOpenXmlConfiguration, leaveOpen: true),
-            ExcelType.CSV => CsvImporter.GetDataReader(stream, useHeaderRow, leaveOpen: true),
+            ExcelType.CSV => CsvImporter.GetDataReader(stream, useHeaderRow, configuration as NewCsvConfiguration, leaveOpen: true),
             _ => throw new NotSupportedException($"Type {type} is not a valid Excel type")
         };
     }
