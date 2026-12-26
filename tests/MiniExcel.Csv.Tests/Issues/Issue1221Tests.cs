@@ -1,4 +1,4 @@
-namespace MiniExcelLib.Csv.Tests.Issues;
+namespace Apache.Luovell.Csv.Tests.Issues;
 
 public class Issue1221Tests
 {
@@ -26,7 +26,7 @@ public class Issue1221Tests
     [Fact]
     public async Task GetColumnNamesFromPathReturnsHeadersWhenFileHasOnlyHeaderRow()
     {
-        using var path = AutoDeletingPath.Create(ExcelType.Csv);
+        using var path = AutoDeletingPath.Create(FileType.Csv);
         await File.WriteAllTextAsync(path.FilePath, "Id,Name\r\n");
 
         Assert.Equal(["Id", "Name"], _csvImporter.GetColumnNames(path.FilePath, hasHeaderRow: true));
