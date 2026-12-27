@@ -343,7 +343,7 @@ internal partial class OpenXmlReader : IMiniExcelReader
         }
 
         var cell = GetHeaders(hasHeaderRow, maxColumnIndex, headRows, startColumnIndex);
-        var columnIndex = withoutCr ? -1 : 0;
+        var columnIndex = -1;
         while (!reader.EOF)
         {
             if (reader.IsStartElement("c", Ns))
@@ -356,7 +356,7 @@ internal partial class OpenXmlReader : IMiniExcelReader
                 var cellValue = cellAndColumn.CellValue;
                 columnIndex = cellAndColumn.ColumnIndex;
 
-                if (_config.FillMergedCells)
+                if (_config.FillMergedCells && !string.IsNullOrEmpty(aR))
                 {
                     if (mergeCells?.MergesValues.ContainsKey(aR) ?? false)
                     {
@@ -680,7 +680,7 @@ internal partial class OpenXmlReader : IMiniExcelReader
             if (!string.IsNullOrEmpty(aR) && referenceColumn > CellReferenceConverter.MaxColumnNumber)
                 throw new InvalidDataException($"Cell reference '{aR}' is invalid.");
 
-            newColumnIndex = columnIndex;
+            newColumnIndex = columnIndex + 1;
         }
 
         columnIndex = newColumnIndex;
