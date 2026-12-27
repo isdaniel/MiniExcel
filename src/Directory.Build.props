@@ -37,7 +37,6 @@
 
     <ItemGroup>
         <None Include="../logo_asf.png" Pack="true" PackagePath="\" Condition="'$(PackageId)' != 'MiniExcel'" />
-        <None Include="../README.md" Pack="true" PackagePath="\" />
     </ItemGroup>
 
 </Project>
