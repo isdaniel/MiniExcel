@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFrameworks>netstandard2.0;net8.0;net9.0;net10.0</TargetFrameworks>
+        <PackageId>Apache.Luovell.Word</PackageId>
+        <Version>0.1.0-incubating</Version>
+        <Title>Apache Luovell Word (incubating)</Title>
+        <Description>Apache Luovell (incubating) Word module: fills docx templates without COM or interop.</Description>
+        <PackageTags>dotnet;word;docx;template;openxml;luovell;</PackageTags>
+        <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="README.nuget.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\MiniWord\MiniWord.csproj" PrivateAssets="all" BundleInPackage="true" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- MiniWord does not use the netstandard2.0 polyfills that src/Directory.Packages.props adds to every project. -->
+        <PackageReference Remove="Microsoft.Bcl.AsyncInterfaces" />
+        <PackageReference Remove="Microsoft.Bcl.Memory" />
+        <PackageReference Remove="Zomp.SyncMethodGenerator" />
+        <PackageReference Include="DocumentFormat.OpenXml" Version="[3.1.1,4.0.0)" />
+    </ItemGroup>
+
+    <Import Project="$([MSBuild]::GetPathOfFileAbove('Luovell.ModulePackage.targets', '$(MSBuildThisFileDirectory)'))" />
+
+</Project>

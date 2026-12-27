@@ -1,0 +1,24 @@
+<Project>
+
+    <!--
+        Shared by the pack-only module projects (Apache.Luovell.Excel, .Excel.FluentMapping, .Word, .Pdf).
+
+        A module project has no code of its own. Every ProjectReference that carries
+        BundleInPackage="true" has its output assembly copied to lib/<tfm> of the package. The path comes
+        from the resolved reference, never from a sibling "..\X\bin\" folder, so moving a project does not
+        break packing. NuGet picks the nearest target framework of the referenced project: a net8.0 module
+        bundles the netstandard2.0 build of a project that has no net8.0 target (MiniWord, for example).
+    -->
+    <PropertyGroup>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <IncludeSymbols>false</IncludeSymbols>
+        <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddBundledProjectOutputs</TargetsForTfmSpecificContentInPackage>
+    </PropertyGroup>
+
+    <Target Name="AddBundledProjectOutputs" DependsOnTargets="ResolveReferences">
+        <ItemGroup>
+            <TfmSpecificPackageFile Include="@(ReferencePath->WithMetadataValue('BundleInPackage', 'true'))" PackagePath="lib/$(TargetFramework)" />
+        </ItemGroup>
+    </Target>
+
+</Project>

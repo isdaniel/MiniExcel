@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFrameworks>netstandard2.0;net8.0;net9.0;net10.0</TargetFrameworks>
+        <PackageId>Apache.Luovell.Pdf</PackageId>
+        <Version>0.1.0-incubating</Version>
+        <Title>Apache Luovell Pdf (incubating)</Title>
+        <Description>Apache Luovell (incubating) Pdf module: creates PDF documents and converts xlsx, docx and pptx files to PDF.</Description>
+        <PackageTags>dotnet;pdf;xlsx;docx;pptx;converter;luovell;</PackageTags>
+        <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="README.nuget.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\MiniPdf\MiniPdf.csproj" PrivateAssets="all" BundleInPackage="true" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- MiniPdf does not use the netstandard2.0 polyfills that src/Directory.Packages.props adds to every project. -->
+        <PackageReference Remove="Microsoft.Bcl.AsyncInterfaces" />
+        <PackageReference Remove="Microsoft.Bcl.Memory" />
+        <PackageReference Remove="Zomp.SyncMethodGenerator" />
+        <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
+    </ItemGroup>
+
+    <Import Project="$([MSBuild]::GetPathOfFileAbove('Luovell.ModulePackage.targets', '$(MSBuildThisFileDirectory)'))" />
+
+</Project>

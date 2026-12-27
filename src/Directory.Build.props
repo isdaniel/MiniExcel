@@ -30,13 +30,15 @@
         <PackageReadmeFile>README.md</PackageReadmeFile>
     </PropertyGroup>
     
+    <!-- These paths are anchored to this file, not to the project that is built, so a project may sit at any
+         depth below src/ (src/Excel/<project>, for example). -->
     <PropertyGroup>
         <SignAssembly>True</SignAssembly>
-        <AssemblyOriginatorKeyFile>..\miniexcel.snk</AssemblyOriginatorKeyFile>
+        <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)miniexcel.snk</AssemblyOriginatorKeyFile>
     </PropertyGroup>
 
     <ItemGroup>
-        <None Include="../logo_asf.png" Pack="true" PackagePath="\" Condition="'$(PackageId)' != 'MiniExcel'" />
+        <None Include="$(MSBuildThisFileDirectory)logo_asf.png" Pack="true" PackagePath="\" Condition="'$(PackageId)' != 'MiniExcel'" />
     </ItemGroup>
 
 </Project>
