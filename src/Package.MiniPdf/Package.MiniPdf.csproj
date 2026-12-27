@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <PackageId>MiniPdf</PackageId>
-        <Version>0.1.1-preview.1</Version>
+        <Version>0.43.3-preview.1</Version>
         <Title>MiniPdf</Title>
         <PackageTags>dotnet;pdf;excel;word;powerpoint;converter;luovell;</PackageTags>
         <Description>MiniPdf compatibility package. Not recommended for new projects and may be removed in a future release. Install Apache.Luovell instead.</Description>
@@ -20,7 +20,7 @@
         <PackageReference Remove="Microsoft.Bcl.AsyncInterfaces" />
         <PackageReference Remove="Microsoft.Bcl.Memory" />
         <PackageReference Remove="Zomp.SyncMethodGenerator" />
-        <PackageReference Include="Apache.Luovell" Version="0.1.0-incubating" />
+        <PackageReference Include="Apache.Luovell" Version="0.1.1-incubating" />
     </ItemGroup>
 
 </Project>

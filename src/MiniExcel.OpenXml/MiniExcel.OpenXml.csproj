@@ -7,6 +7,7 @@
     <PropertyGroup>
         <Title>MiniExcel.OpenXml</Title>
         <PackageId>MiniExcel.OpenXml</PackageId>
+        <IsPackable>false</IsPackable>
     </PropertyGroup>
 
     <ItemGroup>

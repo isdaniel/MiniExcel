@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <PackageId>MiniExcel</PackageId>
-        <Version>2.0.2-preview.1</Version>
+        <Version>2.0.2-preview.2</Version>
         <Title>MiniExcel</Title>
         <Product>MiniExcel</Product>
         <Company>Mini-Software</Company>
@@ -29,7 +29,7 @@
         <PackageReference Remove="Microsoft.Bcl.AsyncInterfaces" />
         <PackageReference Remove="Microsoft.Bcl.Memory" />
         <PackageReference Remove="Zomp.SyncMethodGenerator" />
-        <PackageReference Include="Apache.Luovell" Version="0.1.0-incubating" />
+        <PackageReference Include="Apache.Luovell" Version="0.1.1-incubating" />
     </ItemGroup>
 
 </Project>

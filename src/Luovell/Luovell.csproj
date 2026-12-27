@@ -3,7 +3,7 @@
     <PropertyGroup>
         <TargetFrameworks>netstandard2.0;net8.0;net9.0;net10.0</TargetFrameworks>
         <PackageId>Apache.Luovell</PackageId>
-        <Version>0.1.0-incubating</Version>
+        <Version>0.1.1-incubating</Version>
         <Title>Apache Luovell (incubating)</Title>
         <Product>Apache Luovell (incubating)</Product>
         <Description>Apache Luovell (incubating) is a unified .NET document toolkit for spreadsheets, Word templates, and PDF generation and conversion.</Description>
@@ -20,6 +20,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\MiniExcel\MiniExcel.csproj" PrivateAssets="all" />
+        <ProjectReference Include="..\MiniExcel.OpenXml.FluentMapping\MiniExcel.OpenXml.FluentMapping.csproj" PrivateAssets="all" />
         <ProjectReference Include="..\MiniWord\MiniWord.csproj" PrivateAssets="all" />
         <ProjectReference Include="..\MiniPdf\MiniPdf.csproj" PrivateAssets="all" />
     </ItemGroup>
@@ -39,6 +40,7 @@
             <TfmSpecificPackageFile Include="..\MiniExcel.Core\bin\$(Configuration)\$(TargetFramework)\MiniExcel.Core.dll" PackagePath="lib\$(TargetFramework)" />
             <TfmSpecificPackageFile Include="..\MiniExcel.Csv\bin\$(Configuration)\$(TargetFramework)\MiniExcel.Csv.dll" PackagePath="lib\$(TargetFramework)" />
             <TfmSpecificPackageFile Include="..\MiniExcel.OpenXml\bin\$(Configuration)\$(TargetFramework)\MiniExcel.OpenXml.dll" PackagePath="lib\$(TargetFramework)" />
+            <TfmSpecificPackageFile Include="..\MiniExcel.OpenXml.FluentMapping\bin\$(Configuration)\$(TargetFramework)\MiniExcel.OpenXml.FluentMapping.dll" PackagePath="lib\$(TargetFramework)" />
             <TfmSpecificPackageFile Include="..\MiniWord\bin\$(Configuration)\$(LuovellWordTargetFramework)\MiniWord.dll" PackagePath="lib\$(TargetFramework)" />
             <TfmSpecificPackageFile Include="..\MiniPdf\bin\$(Configuration)\$(TargetFramework)\MiniPdf.dll" PackagePath="lib\$(TargetFramework)" />
         </ItemGroup>

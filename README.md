@@ -13,6 +13,7 @@
     If Luovell was useful to you, please consider <a href="https://github.com/mini-software/luovell">starring</a> the project.
 </div>
 
+---
 
 Luovell is a .NET library for reading and writing spreadsheets, filling Word templates, and generating PDFs or converting supported Office documents to PDF.
 
@@ -24,13 +25,13 @@ Luovell is a .NET library for reading and writing spreadsheets, filling Word tem
 | **Word** | Fill DOCX templates with application data to generate Word documents. | [Quick start](#word-module) · [Full Word module guide](https://github.com/mini-software/MiniWord/blob/main/README.md) |
 | **PDF** | Generate PDFs or convert supported Excel, Word, and PowerPoint documents to PDF in your application process. | [Quick start](#pdf-module) · [Full PDF module guide](https://github.com/mini-software/MiniPdf/blob/main/README.md) |
 
-Install the unified package for Excel, Word, and PDF:
+Install the single unified package for Excel, Word, and PDF:
 
 ```shell
 dotnet add package Apache.Luovell
 ```
 
-The former `MiniExcel`, `MiniWord`, and `MiniPdf` packages are compatibility packages only. They are not recommended for new projects and may be removed in a future release.
+For existing applications only, the former `MiniExcel`, `MiniWord`, and `MiniPdf` package IDs remain as compatibility shells that depend on `Apache.Luovell`. They are not recommended for new projects and may be removed in a future release.
 
 ## Word module
 
@@ -114,18 +115,38 @@ Install the unified package from [NuGet](https://www.nuget.org/packages/Apache.L
 dotnet add package Apache.Luovell
 ```
 
-The `MiniExcel`, `MiniExcel.OpenXml`, `MiniExcel.Csv`, `MiniWord`, and `MiniPdf` packages are compatibility packages.
-Do not use them for new projects because they may be removed in a future release.
+All Excel, CSV, OpenXml, and fluent-mapping assemblies are provided by `Apache.Luovell`. The former `MiniExcel`, `MiniWord`, and `MiniPdf` package IDs are compatibility shells only and should not be used for new projects.
+
+Add the namespaces required by the module you use:
+
+```csharp
+using Apache.Luovell;
+using Apache.Luovell.Csv;
+using Apache.Luovell.Core.Attributes;
+using Apache.Luovell.OpenXml;
+using Apache.Luovell.OpenXml.FluentMapping;
+```
+
+Only import the namespaces needed by your application. `MiniExcelV2`, `MiniWord`, and `MiniPdf` are available from `Apache.Luovell`.
 
 ### Quickstart
 
 #### Importing
 
-Firstly, you have to get an importer. The available ones are the `OpenXmlImporter` and the `CsvImporter`:
-```csharp
-var importer = MiniExcelV2.Importers.GetOpenXmlImporter();
+Get an importer for the document format:
 
-// or
+OpenXml:
+
+```csharp
+using Apache.Luovell.OpenXml;
+
+var importer = MiniExcelV2.Importers.GetOpenXmlImporter();
+```
+
+CSV:
+
+```csharp
+using Apache.Luovell.Csv;
 
 var importer = MiniExcelV2.Importers.GetCsvImporter();
 ```
@@ -1653,7 +1674,7 @@ exporter.Export(path, sheets, configuration: configuration);
 
 ### Fluent Cell Mapping <a name="docs-mapping" />
 
-Since v2.0.0, the Excel module supports an experimental fluent API for precise cell-by-cell mapping, giving you complete control over Excel layout without relying on conventions or attributes. You can try it out by downloading the `MiniExcel.OpenXml.FluentMapping` package and following these instructions.
+The Excel module includes an experimental fluent API for precise cell-by-cell mapping, giving you complete control over Excel layout without relying on conventions or attributes. Install `Apache.Luovell`; the fluent mapping implementation is included in that package.
 
 >⚠️ **Important:** Compile mappings only once during application startup!
 

@@ -9,7 +9,7 @@ Apache Luovell is an effort undergoing incubation at The Apache Software Foundat
 ## Install
 
 ```console
-dotnet add package Apache.Luovell --version 0.1.0-incubating
+dotnet add package Apache.Luovell --version 0.1.1-incubating
 ```
 
 For project information, visit [github.com/apache/luovell](https://github.com/apache/luovell).

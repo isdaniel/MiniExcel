@@ -7,6 +7,7 @@
     <PropertyGroup>
         <Title>MiniExcel.Csv</Title>
         <PackageId>MiniExcel.Csv</PackageId>
+        <IsPackable>false</IsPackable>
     </PropertyGroup>
     
     <ItemGroup>
