@@ -30,14 +30,18 @@ public static class TypeHelper
     }
 
     /// <summary>
-    /// From : https://stackoverflow.com/questions/906499/getting-type-t-from-ienumerablet
+    /// Returns the type argument of the first <see cref="IEnumerable{T}"/> that the runtime type of
+    /// <paramref name="value"/> implements, or <see langword="null"/> when it implements none.
     /// </summary>
-    internal static IEnumerable<Type?> GetGenericIEnumerables(object o)
+    internal static Type? GetEnumerableElementType(object value)
     {
-        return o.GetType()
-            .GetInterfaces()
-            .Where(t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(IEnumerable<>))
-            .Select(t => t.GetGenericArguments()[0]);
+        foreach (var implemented in value.GetType().GetInterfaces())
+        {
+            if (implemented.IsConstructedGenericType && implemented.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+                return implemented.GenericTypeArguments[0];
+        }
+
+        return null;
     }
 
     public static bool IsNumericType(Type? type, bool isNullableUnderlyingType = false)

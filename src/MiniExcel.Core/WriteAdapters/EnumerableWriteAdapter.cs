@@ -21,7 +21,7 @@ internal class EnumerableWriteAdapter(IEnumerable values, MiniExcelBaseConfigura
 {
     private readonly IEnumerable _values = values;
     private readonly MiniExcelBaseConfiguration _configuration = configuration;
-    private readonly Type? _genericType = TypeHelper.GetGenericIEnumerables(values).FirstOrDefault();
+    private readonly Type? _genericType = TypeHelper.GetEnumerableElementType(values);
 
     private IEnumerator? _enumerator;
     private bool _empty;
