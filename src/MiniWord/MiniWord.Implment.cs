@@ -347,19 +347,10 @@ namespace Apache.Luovell
             }
             else if (evaluated is string)
             {
-                result = comparisonOperator == "=="
-                    ? (string)evaluated == value
-                    : comparisonOperator == "!=" && (string)evaluated != value;
-            }
-            else if (evaluated is bool)
-            {
-                bool boolean;
-                if (bool.TryParse(value, out boolean))
-                {
-                    result = comparisonOperator == "=="
-                        ? (bool)evaluated == boolean
-                        : comparisonOperator == "!=" && (bool)evaluated != boolean;
-                }
+                var equal = bool.TryParse(tagValue, out var left) && bool.TryParse(value, out var right)
+                    ? left == right
+                    : tagValue == value;
+                result = comparisonOperator == "==" ? equal : comparisonOperator == "!=" && !equal;
             }
 
             return result;
@@ -402,12 +393,6 @@ namespace Apache.Luovell
             if (DateTime.TryParse(value, out date))
             {
                 return date;
-            }
-
-            bool boolean;
-            if (bool.TryParse(value, out boolean))
-            {
-                return boolean;
             }
 
             return value;
