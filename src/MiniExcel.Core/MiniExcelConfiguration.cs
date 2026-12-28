@@ -5,7 +5,7 @@ namespace Apache.Luovell.Core;
 
 public interface IMiniExcelConfiguration;
 
-public abstract class MiniExcelBaseConfiguration : IMiniExcelConfiguration
+public abstract class MiniExcelBaseConfiguration : IConfiguration
 {
     public CultureInfo Culture { get; set; } = CultureInfo.InvariantCulture;
     public DynamicExcelColumn[]? DynamicColumns { get; set; } = [];

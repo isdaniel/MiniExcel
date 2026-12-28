@@ -8,7 +8,6 @@
         <Product>Apache Luovell (incubating)</Product>
         <Description>Apache Luovell (incubating) is a unified .NET document toolkit for spreadsheets, Word templates, and PDF generation and conversion.</Description>
         <PackageTags>dotnet;documents;office;excel;xlsx;csv;word;docx;pdf;openxml;luovell;</PackageTags>
-        <IncludeBuildOutput>false</IncludeBuildOutput>
         <IncludeSymbols>false</IncludeSymbols>
         <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
         <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddLuovellAssemblies</TargetsForTfmSpecificContentInPackage>

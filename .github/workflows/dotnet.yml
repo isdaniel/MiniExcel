@@ -32,3 +32,5 @@ jobs:
       run: dotnet test --no-build --verbosity normal
       env:
           VSTEST_CONNECTION_TIMEOUT: 9000
+    - name: Verify package contents
+      run: pwsh -File eng/verify-packages.ps1

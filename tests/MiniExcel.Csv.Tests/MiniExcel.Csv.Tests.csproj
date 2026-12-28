@@ -27,6 +27,9 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\MiniExcel\MiniExcel.csproj"/>
+        <ProjectReference Include="..\..\src\MiniExcel.OpenXml.FluentMapping\MiniExcel.OpenXml.FluentMapping.csproj"/>
+        <ProjectReference Include="..\..\src\MiniPdf\MiniPdf.csproj"/>
+        <ProjectReference Include="..\..\src\Luovell\Luovell.csproj"/>
         <ProjectReference Include="..\MiniExcel.Tests.Common\MiniExcel.Tests.Common.csproj"/>
     </ItemGroup>
 
