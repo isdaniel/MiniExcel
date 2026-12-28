@@ -35,11 +35,11 @@
 	<ItemGroup>
 		<None Include="icon.png" Pack="true" PackagePath="\" />
 	</ItemGroup>
-	<ItemGroup>
-		<!--<PackageReference Include="DocumentFormat.OpenXml" Version="3.0.1" />-->
-		<PackageReference Include="DocumentFormat.OpenXml" Version="[3.1.1,4.0.0)" />
+	<ItemGroup Condition="'$(TargetFramework)' == 'net45'">
+		<Reference Include="System.IO.Compression" />
 	</ItemGroup>
 	<ItemGroup>
+		<InternalsVisibleTo Include="MiniWord.Tests" />
 		<Compile Include="..\Compatibility\MiniWord\*.cs" Link="Compatibility\%(Filename)%(Extension)" />
 	</ItemGroup>
 </Project>

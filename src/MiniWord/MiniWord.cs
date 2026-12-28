@@ -1,8 +1,6 @@
 namespace Apache.Luovell
 {
-    using DocumentFormat.OpenXml.Office2013.Excel;
-    using Apache.Luovell.Extensions;
-    using Apache.Luovell.Utility;
+    using Extensions;
     using System;
     using System.Collections.Generic;
     using System.ComponentModel;

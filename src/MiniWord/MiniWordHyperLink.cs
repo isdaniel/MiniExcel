@@ -1,7 +1,6 @@
 namespace Apache.Luovell
 {
-    using DocumentFormat.OpenXml.Wordprocessing;
-    using Apache.Luovell.Utility;
+    using Utility;
 
     public class MiniWordHyperLink
     {

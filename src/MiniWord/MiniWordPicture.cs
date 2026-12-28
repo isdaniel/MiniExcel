@@ -1,6 +1,4 @@
-using System;
-using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Packaging;
+﻿using System;
 using Apache.Luovell.Common.Enums;
 using Apache.Luovell.Extensions;
 
@@ -56,44 +54,21 @@ namespace Apache.Luovell
             set => _extension = value;
         }
 
-        internal PartTypeInfo GetImagePartType
-        {
-            get
-            {
-                switch (Extension.ToLower())
-                {
-                    case "bmp": return ImagePartType.Bmp;
-                    case "emf": return ImagePartType.Emf;
-                    case "ico": return ImagePartType.Icon;
-                    case "jpg":
-                    case "jpeg":
-                        return ImagePartType.Jpeg;
-                    case "pcx": return ImagePartType.Pcx;
-                    case "png": return ImagePartType.Png;
-                    case "svg": return ImagePartType.Svg;
-                    case "tiff": return ImagePartType.Tiff;
-                    case "wmf": return ImagePartType.Wmf;
-                    default:
-                        throw new NotSupportedException($"{_extension} is not supported");
-                }
-            }
-        }
-
         public byte[] Bytes { get; set; }
 
         /// <summary>
         ///     Unit is Pixel
         /// </summary>
-        public Int64Value Width { get; set; }
+        public long Width { get; set; }
         
-        internal Int64Value Cx => Width * 9525;
+        internal long Cx => Width * 9525;
 
         /// <summary>
         ///     Unit is Pixel
         /// </summary>
-        public Int64Value Height { get; set; }
+        public long Height { get; set; }
 
         //format resource from http://openxmltrix.blogspot.com/2011/04/updating-images-in-image-placeholde-and.html
-        internal Int64Value Cy => Height * 9525;
+        internal long Cy => Height * 9525;
     }
 }

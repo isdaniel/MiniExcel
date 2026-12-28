@@ -1,799 +1,712 @@
 namespace Apache.Luovell
 {
-    using DocumentFormat.OpenXml;
-    using DocumentFormat.OpenXml.Packaging;
-    using DocumentFormat.OpenXml.Wordprocessing;
     using Extensions;
-    using Utility;
     using System;
     using System.Collections;
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
-    using System.Text;
     using System.Text.RegularExpressions;
-    using A = DocumentFormat.OpenXml.Drawing;
-    using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
-    using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
-    using System.Xml;
-    using System.Xml.Linq;
-    using DocumentFormat.OpenXml.Drawing.Charts;
-    using System.Threading.Tasks;
     using System.Threading;
+    using System.Threading.Tasks;
+    using System.Xml.Linq;
 
     public static partial class MiniWord
     {
-        private static void SaveAsByTemplateImpl(Stream stream, byte[] template, Dictionary<string, object> data)
+        private static void SaveAsByTemplateImpl(
+            Stream stream,
+            byte[] template,
+            Dictionary<string, object> data)
         {
-            SaveAsByTemplateImplAsync(stream,template,data).GetAwaiter().GetResult();
+            SaveAsByTemplateImplAsync(stream, template, data).GetAwaiter().GetResult();
         }
 
-        private static async Task SaveAsByTemplateImplAsync(Stream stream, byte[] template, Dictionary<string, object> data, CancellationToken token = default(CancellationToken))
+        private static async Task SaveAsByTemplateImplAsync(
+            Stream stream,
+            byte[] template,
+            Dictionary<string, object> data,
+            CancellationToken token = default(CancellationToken))
         {
-            var value = data; //TODO: support dynamic and poco value
-            byte[] bytes = null;
-            using (var ms = new MemoryStream())
+            var package = MiniWordPackage.Open(template, token);
+            var mainPart = package.GetMainDocumentPart();
+            var parts = package.GetHeaderAndFooterParts(mainPart).ToList();
+            parts.Add(mainPart);
+
+            foreach (var part in parts)
             {
-                await ms.WriteAsync(template, 0, template.Length, token).ConfigureAwait(false);
-                ms.Position = 0;
-                using (var docx = WordprocessingDocument.Open(ms, true))
+                var root = part.Document.Root;
+                if (root == null)
                 {
-                    var hc = docx.MainDocumentPart.HeaderParts.Count();
-                    var fc = docx.MainDocumentPart.FooterParts.Count();
-                    for (int i = 0; i < hc; i++)
-                        docx.MainDocumentPart.HeaderParts.ElementAt(i).Header.Generate(docx, value);
-                    for (int i = 0; i < fc; i++)
-                        docx.MainDocumentPart.FooterParts.ElementAt(i).Footer.Generate(docx, value);
-                    docx.MainDocumentPart.Document.Body.Generate(docx, value);
-                    docx.Save();
+                    continue;
                 }
 
-                bytes = ms.ToArray();
+                Generate(root, package, part, data);
+                package.UpdatePart(part);
             }
 
-            await stream.WriteAsync(bytes, 0, bytes.Length, token).ConfigureAwait(false);
+            using (var output = new MemoryStream())
+            {
+                package.Save(output);
+                output.Position = 0;
+                await output.CopyToAsync(stream, 81920, token).ConfigureAwait(false);
+            }
         }
 
-
-        private static void Generate(this OpenXmlElement xmlElement, WordprocessingDocument docx,
+        private static void Generate(
+            XElement xmlElement,
+            MiniWordPackage package,
+            MiniWordPart part,
             Dictionary<string, object> tags)
         {
-            // avoid {{tag}} like <t>{</t><t>{</t> 
-            //AvoidSplitTagText(xmlElement);
-            // avoid {{tag}} like <t>aa{</t><t>{</t>  test in...
             AvoidSplitTagText(xmlElement);
+            ReplaceForeachStatements(xmlElement, package, part, tags);
 
-            // Render @foreach blocks.
-            ReplaceForeachStatements(xmlElement, docx, tags);
+            var tables = xmlElement.Descendants(part.WordNamespace + "tbl")
+                .Where(x => GetInnerText(x).Contains("{{"))
+                .ToArray();
 
-            //Tables
-            // Skip tables without {{}} placeholders.
-            var tables = xmlElement.Descendants<Table>().Where(t => t.InnerText.Contains("{{")).ToArray();
+            foreach (var table in tables)
             {
-                foreach (var table in tables)
-                {
-                    GenerateTable(table, docx, tags);
-                }
+                GenerateTable(table, package, part, tags);
             }
 
             ReplaceIfStatements(xmlElement, tags);
-
-            ReplaceText(xmlElement, docx, tags);
+            ReplaceText(xmlElement, package, part, tags);
         }
 
-        /// <summary>
-        /// Renders table rows.
-        /// </summary>
-        /// <param name="table"></param>
-        /// <param name="docx"></param>
-        /// <param name="tags"></param>
-        /// <exception cref="NotSupportedException"></exception>
-        private static void GenerateTable(Table table, WordprocessingDocument docx, Dictionary<string, object> tags)
+        private static void GenerateTable(
+            XElement table,
+            MiniWordPackage package,
+            MiniWordPart part,
+            Dictionary<string, object> tags)
         {
-            var trs = table.Descendants<TableRow>().ToArray(); // remember toarray or system will loop OOM;
+            var rows = table.Descendants(part.WordNamespace + "tr").ToArray();
 
-            foreach (var tr in trs)
+            foreach (var row in rows)
             {
-                var innerText = tr.InnerText.Replace("{{foreach", "").Replace("endforeach}}", "")
-                    .Replace("{{if(", "").Replace(")if", "").Replace("endif}}", "");
+                var innerText = GetInnerText(row)
+                    .Replace("{{foreach", "")
+                    .Replace("endforeach}}", "")
+                    .Replace("{{if(", "")
+                    .Replace(")if", "")
+                    .Replace("endif}}", "");
 
-                // Match list data using an Items.PropName path.
-                var matchs = (Regex.Matches(innerText, "(?<={{).*?\\..*?(?=}})")
-                    .Cast<Match>().GroupBy(x => x.Value).Select(varGroup => varGroup.First().Value)).ToArray();
-                if (matchs.Length > 0)
+                var matches = Regex.Matches(innerText, "(?<={{).*?\\..*?(?=}})")
+                    .Cast<Match>()
+                    .GroupBy(x => x.Value)
+                    .Select(x => x.First().Value)
+                    .ToArray();
+
+                if (matches.Length > 0)
                 {
-                    //var listKeys = matchs.Select(s => s.Split('.')[0]).Distinct().ToArray();
-                    //// TODO:
-                    //// not support > 2 list in same tr
-                    //if (listKeys.Length > 2)
-                    //    throw new NotSupportedException("MiniWord doesn't support more than 2 list in same row");
-                    //var listKey = listKeys[0];
+                    var listLevelKeys = matches
+                        .Select(x => x.Substring(0, x.LastIndexOf('.')))
+                        .Distinct()
+                        .ToArray();
 
-                    var listLevelKeys = matchs.Select(s => s.Substring(0, s.LastIndexOf('.'))).Distinct().ToArray();
-                    // TODO:
-                    // not support > 2 list in same tr
                     if (listLevelKeys.Length > 2)
-                        throw new NotSupportedException("MiniWord doesn't support more than 2 list in same row");
-
-                    var tagObj = GetObjVal(tags, listLevelKeys[0]);
-
-                    if (tagObj == null) continue;
-
-                    if (tagObj is IEnumerable)
                     {
-                        var attributeKey = matchs[0].Split('.')[0];
-                        var list = tagObj as IEnumerable;
+                        throw new NotSupportedException(
+                            "MiniWord doesn't support more than 2 list in same row");
+                    }
 
-                        foreach (var item in list)
+                    var tagObject = GetObjVal(tags, listLevelKeys[0]);
+                    if (tagObject == null)
+                    {
+                        continue;
+                    }
+
+                    var values = tagObject as IEnumerable;
+                    if (values == null)
+                    {
+                        var valuesByKey = new Dictionary<string, object>();
+                        foreach (var property in tagObject.GetType().GetProperties())
                         {
-                            var dic = new Dictionary<string, object>(); //TODO: optimize
+                            valuesByKey[listLevelKeys[0] + "." + property.Name] =
+                                property.GetValue(tagObject);
+                        }
 
+                        ReplaceIfStatements(row, tags: tagObject.ToDictionary());
+                        ReplaceText(row, package, part, valuesByKey);
+                        continue;
+                    }
 
-                            var newTr = tr.CloneNode(true);
-                            if (item is IDictionary)
+                    foreach (var item in values)
+                    {
+                        var valuesByKey = new Dictionary<string, object>();
+                        var dictionary = item as IDictionary;
+                        var newRow = new XElement(row);
+
+                        if (dictionary != null)
+                        {
+                            foreach (DictionaryEntry entry in dictionary)
                             {
-                                var es = (Dictionary<string, object>)item;
-                                foreach (var e in es)
-                                {
-                                    var dicKey = $"{listLevelKeys[0]}.{e.Key}";
-                                    dic[dicKey] = e.Value;
-                                }
+                                valuesByKey[listLevelKeys[0] + "." + entry.Key] = entry.Value;
                             }
-                            else
+                        }
+                        else
+                        {
+                            foreach (var property in item.GetType().GetProperties())
                             {
-                                var props = item.GetType().GetProperties();
-                                foreach (var p in props)
-                                {
-                                    var dicKey = $"{listLevelKeys[0]}.{p.Name}";
-                                    dic[dicKey] = p.GetValue(item);
-                                }
-                            }
-
-                            ReplaceIfStatements(newTr, tags: dic);
-
-                            ReplaceText(newTr, docx, tags: dic);
-                            //Fix #47 The table should be inserted at the template tag position instead of the last row
-                            if (table.Contains(tr))
-                            {
-                                table.InsertBefore(newTr, tr);
-                            }
-                            else
-                            {
-                                // If it is a nested table, temporarily append it to the end according to the original plan.
-                                table.Append(newTr);
+                                valuesByKey[listLevelKeys[0] + "." + property.Name] =
+                                    property.GetValue(item);
                             }
                         }
 
-                        tr.Remove();
-                    }
-                    else
-                    {
-                        var dic = new Dictionary<string, object>(); //TODO: optimize
+                        ReplaceIfStatements(newRow, tags: valuesByKey);
+                        ReplaceText(newRow, package, part, valuesByKey);
 
-                        var props = tagObj.GetType().GetProperties();
-                        foreach (var p in props)
+                        if (table.Descendants(part.WordNamespace + "tr").Contains(row))
                         {
-                            var dicKey = $"{listLevelKeys[0]}.{p.Name}";
-                            dic[dicKey] = p.GetValue(tagObj);
+                            row.AddBeforeSelf(newRow);
                         }
-
-                        ReplaceIfStatements(tr, tags: tagObj.ToDictionary());
-
-                        ReplaceText(tr, docx, tags: dic);
+                        else
+                        {
+                            table.Add(newRow);
+                        }
                     }
+
+                    row.Remove();
                 }
                 else
                 {
-                    var matchTxtProp = new Regex(@"(?<={{).*?\.?.*?(?=}})").Match(innerText);
-                    if (!matchTxtProp.Success) continue;
+                    var matchTextProperty = new Regex(@"(?<={{).*?\.?.*?(?=}})")
+                        .Match(innerText);
 
-                    ReplaceText(tr, docx, tags);
-                }
-            }
-        }
-
-
-        /// <summary>
-        /// Gets a property value from an object.
-        /// </summary>
-        /// <param name="objSource">The data source.</param>
-        /// <param name="propNames">A property path, such as A.B.</param>
-        /// <returns></returns>
-        /// <exception cref="Exception"></exception>
-        private static object GetObjVal(object objSource, string propNames)
-        {
-            return GetObjVal(objSource, propNames.Split('.'));
-        }
-
-        /// <summary>
-        /// Gets a property value from an object.
-        /// </summary>
-        /// <param name="objSource">The data source.</param>
-        /// <param name="propNames">The property path segments, such as A and B for A.B.</param>
-        /// <returns></returns>
-        /// <exception cref="Exception"></exception>
-        private static object GetObjVal(object objSource, string[] propNames)
-        {
-            if (objSource == null) return null;
-
-            var nextPropNames = propNames.Skip(1).ToArray();
-            if (objSource is IDictionary)
-            {
-                var dict = objSource as IDictionary;
-                if (dict.Contains(propNames[0]))
-                {
-                    var val = dict[propNames[0]];
-                    if (propNames.Length > 1)
-                        return GetObjVal(dict[propNames[0]], nextPropNames);
-                    else
-                        return val;
-                }
-
-                return null;
-            }
-
-            // todo objSource = list
-            var prop1 = objSource.GetType().GetProperty(propNames[0]);
-            if (prop1 == null)
-                return null;
-
-            var prop1Val = prop1.GetValue(objSource);
-            if (propNames.Length == 1)
-                return prop1Val;
-            return GetObjVal(prop1Val, nextPropNames);
-        }
-
-        private static void AvoidSplitTagText(OpenXmlElement xmlElement)
-        {
-            var texts = xmlElement.Descendants<Text>().ToList();
-            var pool = new List<Text>();
-            var sb = new StringBuilder();
-            var needAppend = false;
-            foreach (var text in texts)
-            {
-                var clear = false;
-                if (text.InnerText.TrimStart().StartsWith("{"))
-                {
-                    needAppend = true;
-                }
-
-                if (needAppend)
-                {
-                    sb.Append(text.InnerText);
-                    pool.Add(text);
-
-                    var s = sb.ToString().TrimStart(); //TODO:
-                    // TODO: check tag exist
-                    // TODO: record tag text if without tag then system need to clear them
-                    // TODO: every {{tag}} one <t>for them</t> and add text before first text and copy first one and remove {{, tagname, }}
-
-                    const string foreachTag = "{{foreach";
-                    const string endForeachTag = "endforeach}}";
-                    const string ifTag = "{{if";
-                    const string endifTag = "endif}}";
-                    const string tagStart = "{{";
-                    const string tagEnd = "}}";
-
-                    var foreachTagContains = s.Split(new[] { foreachTag }, StringSplitOptions.None).Length - 1 ==
-                                             s.Split(new[] { endForeachTag }, StringSplitOptions.None).Length - 1;
-                    var ifTagContains = s.Split(new[] { ifTag }, StringSplitOptions.None).Length - 1 ==
-                                        s.Split(new[] { endifTag }, StringSplitOptions.None).Length - 1;
-                    var tagContains = s.StartsWith(tagStart) && s.Contains(tagEnd);
-
-                    if (foreachTagContains && ifTagContains && tagContains)
+                    if (matchTextProperty.Success)
                     {
-                        if (sb.Length <= 1000) // avoid too big tag
-                        {
-                            var first = pool.First();
-                            var newText = first.Clone() as Text;
-                            newText.Text = s;
-                            first.Parent.InsertBefore(newText, first);
-                            foreach (var t in pool)
-                            {
-                                t.Text = "";
-                            }
-                        }
-
-                        clear = true;
-                    }
-                }
-
-                if (clear)
-                {
-                    sb.Clear();
-                    pool.Clear();
-                    needAppend = false;
-                }
-            }
-        }
-
-        private static void AvoidSplitTagText(OpenXmlElement xmlElement, IEnumerable<string> txt)
-        {
-            foreach (var paragraph in xmlElement.Descendants<Paragraph>())
-            {
-                foreach (var continuousString in paragraph.GetContinuousString())
-                {
-                    foreach (var text in txt.Where(o => continuousString.Item1.Contains(o)))
-                    {
-                        continuousString.Item3.TrimStringToInContinuousString(text);
+                        ReplaceText(row, package, part, tags);
                     }
                 }
             }
         }
 
-        private static List<string> GetReplaceKeys(Dictionary<string, object> tags)
+        private static object GetObjVal(object source, string propertyNames)
         {
-            var keys = new List<string>();
-            foreach (var item in tags)
-            {
-                if (item.Value.IsStrongTypeEnumerable())
-                {
-                    foreach (var item2 in (IEnumerable)item.Value)
-                    {
-                        if (item2 is Dictionary<string, object> dic)
-                        {
-                            foreach (var item3 in dic.Keys)
-                            {
-                                keys.Add("{{" + item.Key + "." + item3 + "}}");
-                            }
-                        }
+            return GetObjVal(source, propertyNames.Split('.'));
+        }
 
+        private static object GetObjVal(object source, string[] propertyNames)
+        {
+            if (source == null)
+            {
+                return null;
+            }
+
+            var remaining = propertyNames.Skip(1).ToArray();
+            var dictionary = source as IDictionary;
+
+            if (dictionary != null)
+            {
+                if (!dictionary.Contains(propertyNames[0]))
+                {
+                    return null;
+                }
+
+                var value = dictionary[propertyNames[0]];
+                return propertyNames.Length > 1
+                    ? GetObjVal(value, remaining)
+                    : value;
+            }
+
+            var property = source.GetType().GetProperty(propertyNames[0]);
+            if (property == null)
+            {
+                return null;
+            }
+
+            var propertyValue = property.GetValue(source);
+            return propertyNames.Length == 1
+                ? propertyValue
+                : GetObjVal(propertyValue, remaining);
+        }
+
+        private static void AvoidSplitTagText(XElement xmlElement)
+        {
+            var wordNamespace = xmlElement.Name.Namespace;
+            foreach (var paragraph in xmlElement.Descendants(wordNamespace + "p"))
+            {
+                var texts = paragraph.Descendants(wordNamespace + "t").ToList();
+                if (texts.Count < 2)
+                {
+                    continue;
+                }
+
+                while (true)
+                {
+                    var combined = string.Concat(texts.Select(x => x.Value));
+                    var boundaries = new List<int> { 0 };
+                    foreach (var text in texts)
+                    {
+                        boundaries.Add(boundaries[boundaries.Count - 1] + text.Value.Length);
+                    }
+
+                    var blockTags = Regex.Matches(
+                            combined,
+                            @"{{foreach.*?endforeach}}|{{if\(.*?endif}}",
+                            RegexOptions.Singleline)
+                        .Cast<Match>()
+                        .ToArray();
+                    var valueTags = Regex.Matches(
+                            combined,
+                            @"{{(?!if(?:\(|$)|foreach)[^{}]*}}")
+                        .Cast<Match>()
+                        .Where(tag => !blockTags.Any(block =>
+                            tag.Index >= block.Index &&
+                            tag.Index + tag.Length <= block.Index + block.Length))
+                        .ToArray();
+                    var splitTag = blockTags.Concat(valueTags)
+                        .OrderBy(tag => tag.Index)
+                        .Select(match =>
+                        {
+                            var startIndex = -1;
+                            var endIndex = -1;
+                            for (var index = 0; index < texts.Count; index++)
+                            {
+                                if (startIndex < 0 &&
+                                    match.Index < boundaries[index + 1])
+                                {
+                                    startIndex = index;
+                                }
+
+                                if (match.Index + match.Length <= boundaries[index + 1])
+                                {
+                                    endIndex = index;
+                                    break;
+                                }
+                            }
+
+                            return new
+                            {
+                                Match = match,
+                                StartIndex = startIndex,
+                                EndIndex = endIndex
+                            };
+                        })
+                        .LastOrDefault(tag =>
+                            tag.StartIndex >= 0 &&
+                            tag.EndIndex > tag.StartIndex);
+
+                    if (splitTag == null)
+                    {
                         break;
                     }
-                }
-                else
-                {
-                    keys.Add("{{" + item.Key + "}}");
+
+                    var startLocal =
+                        splitTag.Match.Index - boundaries[splitTag.StartIndex];
+                    var endLocal =
+                        splitTag.Match.Index + splitTag.Match.Length -
+                        boundaries[splitTag.EndIndex];
+                    texts[splitTag.StartIndex].Value =
+                        texts[splitTag.StartIndex].Value.Substring(0, startLocal) +
+                        splitTag.Match.Value;
+                    texts[splitTag.EndIndex].Value =
+                        texts[splitTag.EndIndex].Value.Substring(endLocal);
+
+                    for (var index = splitTag.StartIndex + 1;
+                         index < splitTag.EndIndex;
+                         index++)
+                    {
+                        texts[index].Value = string.Empty;
+                    }
                 }
             }
-
-            return keys;
         }
 
-        private static bool EvaluateStatement(string tagValue, string comparisonOperator, string value)
+        private static bool EvaluateStatement(
+            string tagValue,
+            string comparisonOperator,
+            string value)
         {
-            var checkStatement = false;
+            var evaluated = EvaluateValue(tagValue);
+            var result = false;
 
-            var tagValueEvaluation = EvaluateValue(tagValue);
-
-            switch (tagValueEvaluation)
+            if (evaluated is double)
             {
-                case double dtg when double.TryParse(value, out var doubleNumber):
-                    switch (comparisonOperator)
-                    {
-                        case "==":
-                            checkStatement = dtg.Equals(doubleNumber);
-                            break;
-                        case "!=":
-                            checkStatement = !dtg.Equals(doubleNumber);
-                            break;
-                        case ">":
-                            checkStatement = dtg > doubleNumber;
-                            break;
-                        case "<":
-                            checkStatement = dtg < doubleNumber;
-                            break;
-                        case ">=":
-                            checkStatement = dtg >= doubleNumber;
-                            break;
-                        case "<=":
-                            checkStatement = dtg <= doubleNumber;
-                            break;
-                    }
-
-                    break;
-                case int itg when int.TryParse(value, out var intNumber):
-                    switch (comparisonOperator)
-                    {
-                        case "==":
-                            checkStatement = itg.Equals(intNumber);
-                            break;
-                        case "!=":
-                            checkStatement = !itg.Equals(intNumber);
-                            break;
-                        case ">":
-                            checkStatement = itg > intNumber;
-                            break;
-                        case "<":
-                            checkStatement = itg < intNumber;
-                            break;
-                        case ">=":
-                            checkStatement = itg >= intNumber;
-                            break;
-                        case "<=":
-                            checkStatement = itg <= intNumber;
-                            break;
-                    }
-
-                    break;
-                case DateTime dttg when DateTime.TryParse(value, out var date):
-                    switch (comparisonOperator)
-                    {
-                        case "==":
-                            checkStatement = dttg.Equals(date);
-                            break;
-                        case "!=":
-                            checkStatement = !dttg.Equals(date);
-                            break;
-                        case ">":
-                            checkStatement = dttg > date;
-                            break;
-                        case "<":
-                            checkStatement = dttg < date;
-                            break;
-                        case ">=":
-                            checkStatement = dttg >= date;
-                            break;
-                        case "<=":
-                            checkStatement = dttg <= date;
-                            break;
-                    }
-
-                    break;
-                case string stg:
-                    switch (comparisonOperator)
-                    {
-                        case "==":
-                            checkStatement = stg == value;
-                            break;
-                        case "!=":
-                            checkStatement = stg != value;
-                            break;
-                    }
-
-                    break;
-                case bool btg when bool.TryParse(value, out var boolean):
-                    switch (comparisonOperator)
-                    {
-                        case "==":
-                            checkStatement = btg != boolean;
-                            break;
-                        case "!=":
-                            checkStatement = btg == boolean;
-                            break;
-                    }
-
-                    break;
+                double number;
+                if (double.TryParse(value, out number))
+                {
+                    result = Compare((double)evaluated, number, comparisonOperator);
+                }
+            }
+            else if (evaluated is int)
+            {
+                int number;
+                if (int.TryParse(value, out number))
+                {
+                    result = Compare((int)evaluated, number, comparisonOperator);
+                }
+            }
+            else if (evaluated is DateTime)
+            {
+                DateTime date;
+                if (DateTime.TryParse(value, out date))
+                {
+                    result = Compare((DateTime)evaluated, date, comparisonOperator);
+                }
+            }
+            else if (evaluated is string)
+            {
+                result = comparisonOperator == "=="
+                    ? (string)evaluated == value
+                    : comparisonOperator == "!=" && (string)evaluated != value;
+            }
+            else if (evaluated is bool)
+            {
+                bool boolean;
+                if (bool.TryParse(value, out boolean))
+                {
+                    result = comparisonOperator == "=="
+                        ? (bool)evaluated == boolean
+                        : comparisonOperator == "!=" && (bool)evaluated != boolean;
+                }
             }
 
-            return checkStatement;
+            return result;
+        }
+
+        private static bool Compare<T>(
+            T left,
+            T right,
+            string comparisonOperator)
+            where T : IComparable<T>
+        {
+            var comparison = left.CompareTo(right);
+            switch (comparisonOperator)
+            {
+                case "==": return comparison == 0;
+                case "!=": return comparison != 0;
+                case ">": return comparison > 0;
+                case "<": return comparison < 0;
+                case ">=": return comparison >= 0;
+                case "<=": return comparison <= 0;
+                default: return false;
+            }
         }
 
         private static object EvaluateValue(string value)
         {
-            if (double.TryParse(value, out var doubleNumber))
-                return doubleNumber;
-            else if (int.TryParse(value, out var intNumber))
-                return intNumber;
-            else if (DateTime.TryParse(value, out var date))
+            double number;
+            if (double.TryParse(value, out number))
+            {
+                return number;
+            }
+
+            int integer;
+            if (int.TryParse(value, out integer))
+            {
+                return integer;
+            }
+
+            DateTime date;
+            if (DateTime.TryParse(value, out date))
+            {
                 return date;
+            }
+
+            bool boolean;
+            if (bool.TryParse(value, out boolean))
+            {
+                return boolean;
+            }
 
             return value;
         }
 
-        /// <summary>
-        /// Replaces property placeholders in a paragraph.
-        /// </summary>
-        /// <param name="p"></param>
-        /// <param name="docx"></param>
-        /// <param name="tags"></param>
-        private static void ReplaceText(Paragraph p, WordprocessingDocument docx, Dictionary<string, object> tags)
+        private static void ReplaceText(
+            XElement xmlElement,
+            MiniWordPackage package,
+            MiniWordPart part,
+            Dictionary<string, object> tags)
         {
-            var runs = p.Descendants<Run>().ToArray();
+            foreach (var paragraph in xmlElement
+                         .Descendants(part.WordNamespace + "p")
+                         .ToArray())
+            {
+                ReplaceTextParagraph(paragraph, package, part, tags);
+            }
+        }
 
+        private static void ReplaceTextParagraph(
+            XElement paragraph,
+            MiniWordPackage package,
+            MiniWordPart part,
+            Dictionary<string, object> tags)
+        {
+            var wordNamespace = part.WordNamespace;
+            var runs = paragraph.Descendants(wordNamespace + "r").ToArray();
             foreach (var run in runs)
             {
-                var texts = run.Descendants<Text>().ToArray();
-                if (texts.Length == 0)
-                    continue;
-                foreach (Text t in texts)
+                var texts = run.Descendants(wordNamespace + "t").ToArray();
+                foreach (var text in texts)
                 {
                     foreach (var tag in tags)
                     {
-                        var isFullMatch = t.Text.Contains($"{{{{{tag.Key}}}}}");
-                        // Match nested paths such as {{A.B.C.D}}.
-                        var partMatch = new Regex($".*{{{{({tag.Key}(\\.\\w+)+)}}}}.*").Match(t.Text);
+                        var fullMatch = text.Value.Contains("{{" + tag.Key + "}}");
+                        var partialMatch = new Regex(
+                            ".*{{(" + Regex.Escape(tag.Key) + "(\\.\\w+)+)}}.*")
+                            .Match(text.Value);
 
-                        if (!isFullMatch && tag.Value is List<MiniWordForeach> forTags)
+                        if (!fullMatch &&
+                            tag.Value is List<MiniWordForeach> foreachTags &&
+                            foreachTags.Any(x => x.Value.Keys.Any(key =>
+                                text.Value.Contains("{{" + tag.Key + "." + key + "}}"))))
                         {
-                            if (forTags.Any(forTag => forTag.Value.Keys.Any(dictKey =>
-                                {
-                                    var innerTag = "{{" + tag.Key + "." + dictKey + "}}";
-                                    return t.Text.Contains(innerTag);
-                                })))
-                            {
-                                isFullMatch = true;
-                            }
+                            fullMatch = true;
                         }
 
-                        if (isFullMatch || partMatch.Success)
+                        if (!fullMatch && !partialMatch.Success)
                         {
-                            var key = isFullMatch ? tag.Key : partMatch.Groups[1].Value;
-                            var value = isFullMatch ? tag.Value : GetObjVal(tags, key);
-
-                            if (value is string[] || value is IList<string> || value is List<string>)
-                            {
-                                var vs = value as IEnumerable;
-                                var currentT = t;
-                                var isFirst = true;
-                                foreach (var v in vs)
-                                {
-                                    var newT = t.CloneNode(true) as Text;
-                                    // todo
-                                    newT.Text = t.Text.Replace($"{{{{{key}}}}}", v?.ToString());
-                                    if (isFirst)
-                                        isFirst = false;
-                                    else
-                                        run.Append(new Break());
-                                    newT.Text = EvaluateIfStatement(newT.Text);
-                                    run.Append(newT);
-                                    currentT = newT;
-                                }
-
-                                t.Remove();
-                            }
-                            // TODO: Verify rendering for nested objects.
-                            else if (value is List<MiniWordForeach> vs)
-                            {
-                                var currentT = t;
-                                var generatedText = new Text();
-                                currentT.Text = currentT.Text.Replace(@"{{foreach", "").Replace(@"endforeach}}", "");
-
-                                var newTexts = new Dictionary<int, string>();
-                                for (var i = 0; i < vs.Count; i++)
-                                {
-                                    var newT = t.CloneNode(true) as Text;
-
-                                    foreach (var vv in vs[i].Value)
-                                    {
-                                        // todo tag,Key
-                                        newT.Text = newT.Text.Replace("{{" + tag.Key + "." + vv.Key + "}}",
-                                            vv.Value.ToString());
-                                    }
-
-                                    newT.Text = EvaluateIfStatement(newT.Text);
-
-                                    if (!string.IsNullOrEmpty(newT.Text))
-                                        newTexts.Add(i, newT.Text);
-                                }
-
-                                for (var i = 0; i < newTexts.Count; i++)
-                                {
-                                    var dict = newTexts.ElementAt(i);
-                                    generatedText.Text += dict.Value;
-
-                                    if (i != newTexts.Count - 1)
-                                    {
-                                        generatedText.Text += vs[dict.Key].Separator;
-                                    }
-                                }
-
-                                run.Append(generatedText);
-                                t.Remove();
-                            }
-                            else if (IsHyperLink(value))
-                            {
-                                AddHyperLink(docx, run, value);
-                                t.Remove();
-                            }
-                            else if (value is MiniWordColorText || value is MiniWordColorText[])
-                            {
-                                if (value is MiniWordColorText)
-                                {
-                                    AddColorText(run, new[] { (MiniWordColorText)value });
-                                }
-                                else
-                                {
-                                    AddColorText(run, (MiniWordColorText[])value);
-                                }
-
-                                t.Remove();
-                            }
-                            else if (value is IEnumerable<MiniWordPicture> pictures)
-                            {
-                                foreach (var pic in pictures)
-                                {
-                                    byte[] l_Data = null;
-                                    if (pic.Path != null) l_Data = File.ReadAllBytes(pic.Path);
-                                    if (pic.Bytes != null) l_Data = pic.Bytes;
-
-                                    var mainPart = docx.MainDocumentPart;
-                                    var imagePart = mainPart.AddImagePart(pic.GetImagePartType);
-                                    using (var stream = new MemoryStream(l_Data))
-                                    {
-                                        imagePart.FeedData(stream);
-                                        if (pic.WrappingType == MiniWordPictureWrappingType.Anchor)
-                                        {
-                                            AddPictureAnchor(run, mainPart.GetIdOfPart(imagePart), pic);
-                                        }
-                                        else
-                                        {
-                                            AddPicture(run, mainPart.GetIdOfPart(imagePart), pic);
-                                        }
-                                        // Keep images on the same line.
-                                        run.Append(new Text(" "));
-                                    }
-                                }
-                                t.Remove();
-                            }
-                            else if (value is MiniWordPicture)
-                            {
-                                var pic = (MiniWordPicture)value;
-                                byte[] l_Data = null;
-                                if (pic.Path != null)
-                                {
-                                    l_Data = File.ReadAllBytes(pic.Path);
-                                }
-
-                                if (pic.Bytes != null)
-                                {
-                                    l_Data = pic.Bytes;
-                                }
-
-                                var mainPart = docx.MainDocumentPart;
-
-                                var imagePart = mainPart.AddImagePart(pic.GetImagePartType);
-                                using (var stream = new MemoryStream(l_Data))
-                                {
-                                    imagePart.FeedData(stream);
-                                    if (pic.WrappingType == MiniWordPictureWrappingType.Anchor)
-                                    {
-                                        AddPictureAnchor(run, mainPart.GetIdOfPart(imagePart), pic);
-                                    }
-                                    else
-                                    {
-                                        AddPicture(run, mainPart.GetIdOfPart(imagePart), pic);
-                                    }
-                                    
-                                }
-
-                                t.Remove();
-                            }
-                            else
-                            {
-                                var newText = value is DateTime
-                                    ? ((DateTime)value).ToString("yyyy-MM-dd HH:mm:ss")
-                                    : value?.ToString();
-                                t.Text = t.Text.Replace($"{{{{{key}}}}}", newText);
-                            }
+                            continue;
                         }
+
+                        ReplaceValue(
+                            run,
+                            text,
+                            fullMatch ? tag.Key : partialMatch.Groups[1].Value,
+                            fullMatch ? tag.Value : GetObjVal(tags, partialMatch.Groups[1].Value),
+                            package,
+                            part);
                     }
 
-                    t.Text = EvaluateIfStatement(t.Text);
-
-                    // add breakline
+                    if (text.Parent != null)
                     {
-                        var newText = t.Text;
-                        var splits = Regex.Split(newText, "(<[a-zA-Z/].*?>|\n|\r\n)")
-                            .Where(o => o != "\n" && o != "\r\n");
-                        var currentT = t;
-                        var isFirst = true;
-                        if (splits.Count() > 1)
-                        {
-                            foreach (var v in splits)
-                            {
-                                var newT = t.CloneNode(true) as Text;
-                                newT.Text = v?.ToString();
-                                if (isFirst)
-                                    isFirst = false;
-                                else
-                                    run.Append(new Break());
-                                run.Append(newT);
-                                currentT = newT;
-                            }
-
-                            t.Remove();
-                        }
+                        text.Value = EvaluateIfStatement(text.Value);
+                        AddLineBreaks(run, text);
                     }
                 }
             }
         }
 
-        private static void ReplaceText(OpenXmlElement xmlElement, WordprocessingDocument docx,
-            Dictionary<string, object> tags)
+        private static void ReplaceValue(
+            XElement run,
+            XElement text,
+            string key,
+            object value,
+            MiniWordPackage package,
+            MiniWordPart part)
         {
-            var paragraphs = xmlElement.Descendants<Paragraph>().ToArray();
-            foreach (var p in paragraphs)
+            var placeholder = "{{" + key + "}}";
+            var strings = value as IEnumerable<string>;
+
+            if (strings != null && !(value is string))
             {
-                ReplaceText(p, docx, tags);
+                var first = true;
+                foreach (var item in strings)
+                {
+                    if (!first)
+                    {
+                        run.Add(new XElement(part.WordNamespace + "br"));
+                    }
+
+                    var clone = new XElement(text);
+                    clone.Value = EvaluateIfStatement(
+                        text.Value.Replace(placeholder, item));
+                    run.Add(clone);
+                    first = false;
+                }
+
+                text.Remove();
+            }
+            else if (value is List<MiniWordForeach> foreachValues)
+            {
+                var generated = new XElement(part.WordNamespace + "t");
+                text.Value = text.Value
+                    .Replace("{{foreach", "")
+                    .Replace("endforeach}}", "");
+
+                var generatedItems = new List<Tuple<string, string>>();
+                foreach (var item in foreachValues)
+                {
+                    var itemText = text.Value;
+                    foreach (var entry in item.Value)
+                    {
+                        itemText = itemText.Replace(
+                            "{{" + key + "." + entry.Key + "}}",
+                            entry.Value?.ToString());
+                    }
+
+                    itemText = EvaluateIfStatement(itemText);
+                    if (!string.IsNullOrEmpty(itemText))
+                    {
+                        generatedItems.Add(Tuple.Create(itemText, item.Separator));
+                    }
+                }
+
+                generated.Value = string.Concat(generatedItems.Select((item, index) =>
+                    index == generatedItems.Count - 1
+                        ? item.Item1
+                        : item.Item1 + item.Item2));
+                run.Add(generated);
+                text.Remove();
+            }
+            else if (IsHyperLink(value))
+            {
+                AddHyperLink(package, part, run, value);
+                text.Remove();
+            }
+            else if (value is MiniWordColorText)
+            {
+                AddColorText(run, new[] { (MiniWordColorText)value });
+                text.Remove();
+            }
+            else if (value is MiniWordColorText[])
+            {
+                AddColorText(run, (MiniWordColorText[])value);
+                text.Remove();
+            }
+            else if (value is IEnumerable<MiniWordPicture>)
+            {
+                foreach (var picture in (IEnumerable<MiniWordPicture>)value)
+                {
+                    AddPicture(package, part, run, picture);
+                }
+
+                run.Add(new XElement(part.WordNamespace + "t", " "));
+                text.Remove();
+            }
+            else if (value is MiniWordPicture)
+            {
+                AddPicture(package, part, run, (MiniWordPicture)value);
+                text.Remove();
+            }
+            else
+            {
+                var formatted = value is DateTime
+                    ? ((DateTime)value).ToString("yyyy-MM-dd HH:mm:ss")
+                    : value?.ToString();
+                text.Value = text.Value.Replace(placeholder, formatted ?? string.Empty);
             }
         }
 
-        /// <summary>
-        /// Clones and fills the elements in an @foreach block.
-        /// </summary>
-        /// <param name="xmlElement"></param>
-        private static void ReplaceForeachStatements(OpenXmlElement xmlElement, WordprocessingDocument docx,
+        private static void AddLineBreaks(XElement run, XElement text)
+        {
+            var parts = Regex.Split(text.Value, "(<[a-zA-Z/].*?>|\n|\r\n)")
+                .Where(x => x != "\n" && x != "\r\n")
+                .ToArray();
+
+            if (parts.Length <= 1)
+            {
+                return;
+            }
+
+            var first = true;
+            foreach (var value in parts)
+            {
+                if (!first)
+                {
+                    run.Add(new XElement(text.Name.Namespace + "br"));
+                }
+
+                var clone = new XElement(text);
+                clone.Value = value;
+                run.Add(clone);
+                first = false;
+            }
+
+            text.Remove();
+        }
+
+        private static void ReplaceForeachStatements(
+            XElement xmlElement,
+            MiniWordPackage package,
+            MiniWordPart part,
             Dictionary<string, object> data)
         {
-            var beginKey = "@foreach";
-            var endKey = "@endforeach";
+            const string beginKey = "@foreach";
+            const string endKey = "@endforeach";
+            var between = GetBetweenElements(xmlElement, beginKey, endKey, false);
 
-            var betweenEles = GetBetweenElements(xmlElement, beginKey, endKey, false);
-            while (betweenEles?.Any() == true)
+            while (between != null && between.Count > 0)
             {
-                var beginParagraph =
-                    xmlElement.Descendants<Paragraph>().FirstOrDefault(p => p.InnerText.Contains(beginKey));
-                var endParagraph =
-                    xmlElement.Descendants<Paragraph>().FirstOrDefault(p => p.InnerText.Contains(endKey));
-                var match = new Regex(@".*{{(\w+(\.\w+)*)}}.*").Match(beginParagraph.InnerText);
-                if (!match.Success) throw new Exception("No matching data was found for the @foreach loop.");
-                var foreachDataKey = match.Groups[1].Value;
+                var begin = xmlElement.Descendants(part.WordNamespace + "p")
+                    .FirstOrDefault(x => GetInnerText(x).Contains(beginKey));
+                var end = xmlElement.Descendants(part.WordNamespace + "p")
+                    .FirstOrDefault(x => GetInnerText(x).Contains(endKey));
+                var match = Regex.Match(
+                    GetInnerText(begin),
+                    @".*{{(\w+(\.\w+)*)}}.*");
 
-                beginParagraph?.Remove();
-                endParagraph?.Remove();
-                // Use the last element of the loop body as the insertion point.
-                var lastEleInLoop = betweenEles.LastOrDefault();
-                var copyLoopEles = betweenEles.Select(e => e.CloneNode(true)).ToList();
-                var foreachList = GetObjVal(data, foreachDataKey);
-
-                if (foreachList is IList list && list.Count > 0)
+                if (!match.Success)
                 {
-                    var loopEles = new List<OpenXmlElement>();
-                    for (var i = 0; i < list.Count; i++)
+                    throw new Exception("No matching data was found for the @foreach loop.");
+                }
+
+                var key = match.Groups[1].Value;
+                begin.Remove();
+                end.Remove();
+
+                var insertionPoint = between.LastOrDefault();
+                var templates = between.Select(x => new XElement(x)).ToList();
+                var source = GetObjVal(data, key) as IList;
+
+                if (source != null && source.Count > 0)
+                {
+                    var current = between;
+                    for (var index = 0; index < source.Count; index++)
                     {
-                        var item = list[i];
-                        var foreachDataDict = item.ToDictionary();
-                        if (i == 0)
-                            loopEles = new List<OpenXmlElement>(betweenEles);
-                        foreach (var ele in loopEles)
+                        var values = source[index].ToDictionary();
+                        foreach (var element in current)
                         {
-                            if (ele is Table table)
-                                GenerateTable(table, docx, foreachDataDict);
-                            else if (ele is Paragraph p)
+                            if (element.Name == part.WordNamespace + "tbl")
                             {
-                                ReplaceText(p, docx, foreachDataDict);
+                                GenerateTable(element, package, part, values);
+                            }
+                            else if (element.Name == part.WordNamespace + "p")
+                            {
+                                ReplaceTextParagraph(element, package, part, values);
                             }
                         }
 
-                        ReplaceIfStatements(xmlElement, loopEles, foreachDataDict);
+                        ReplaceIfStatements(xmlElement, current, values);
 
-                        if (list.Count - 1 > i)
+                        if (index < source.Count - 1)
                         {
-                            loopEles.Clear();
-                            foreach (var ele in copyLoopEles)
+                            current = new List<XElement>();
+                            foreach (var template in templates)
                             {
-                                var newEle = ele.CloneNode(true);
-                                xmlElement.InsertAfter(newEle, lastEleInLoop);
-                                lastEleInLoop = newEle;
-                                loopEles.Add(newEle);
+                                var copy = new XElement(template);
+                                insertionPoint.AddAfterSelf(copy);
+                                insertionPoint = copy;
+                                current.Add(copy);
                             }
                         }
                     }
                 }
                 else
                 {
-                    foreach (var ele in betweenEles)
+                    foreach (var element in between)
                     {
-                        ele.Remove();
+                        element.Remove();
                     }
                 }
 
-                betweenEles = GetBetweenElements(xmlElement, beginKey, endKey, false);
+                between = GetBetweenElements(xmlElement, beginKey, endKey, false);
             }
         }
 
-        /// <summary>
-        /// Gets the elements between the keyword markers.
-        /// </summary>
-        /// <param name="sourceElement"></param>
-        /// <param name="beginKey"></param>
-        /// <param name="endKey"></param>
-        /// <param name="isCopyEle">Whether to return clones instead of the original elements.</param>
-        /// <returns></returns>
-        private static List<OpenXmlElement> GetBetweenElements(OpenXmlElement sourceElement, string beginKey,
-            string endKey, bool isCopyEle = true)
+        private static List<XElement> GetBetweenElements(
+            XElement source,
+            string beginKey,
+            string endKey,
+            bool copy)
         {
-            var beginParagraph =
-                sourceElement.Descendants<Paragraph>().FirstOrDefault(p => p.InnerText.Contains(beginKey));
-            var beginIndex = sourceElement.Elements().ToList().IndexOf(beginParagraph);
-            if (beginIndex < 0) return null;
+            var wordNamespace = source.Name.Namespace;
+            var begin = source.Descendants(wordNamespace + "p")
+                .FirstOrDefault(x => GetInnerText(x).Contains(beginKey));
+            var container = begin?.Parent;
 
-            var result = new List<OpenXmlElement>();
-            foreach (var element in sourceElement.Elements().Skip(beginIndex + 1))
+            if (container == null)
             {
-                result.Add(isCopyEle ? element.CloneNode(true) : element);
-                if (element is Paragraph p && p.InnerText.Contains(endKey))
+                return null;
+            }
+
+            var result = new List<XElement>();
+            foreach (var element in begin.ElementsAfterSelf())
+            {
+                result.Add(copy ? new XElement(element) : element);
+                if (element.Name == wordNamespace + "p" &&
+                    GetInnerText(element).Contains(endKey))
                 {
                     result.RemoveAt(result.Count - 1);
                     return result;
@@ -803,90 +716,87 @@ namespace Apache.Luovell
             return result;
         }
 
-        /// <summary>
-        /// Processes @if blocks.
-        /// </summary>
-        /// <param name="rootXmlElement">The root element.</param>
-        /// <param name="elementList">The elements containing the @if and @end markers.</param>
-        /// <param name="tags"></param>
-        private static void ReplaceIfStatements(OpenXmlElement rootXmlElement, List<OpenXmlElement> elementList,
+        private static void ReplaceIfStatements(
+            XElement root,
+            List<XElement> elements,
             Dictionary<string, object> tags)
         {
-            var paragraphs = elementList.Where(e => e is Paragraph).ToList();
-            while (paragraphs.Any(s => s.InnerText.Contains("@if")))
+            var wordNamespace = elements
+                .Select(x => x.Name.Namespace)
+                .FirstOrDefault(x => x != XNamespace.None) ??
+                root.Name.Namespace;
+            var paragraphs = elements
+                .Where(x => x.Name == wordNamespace + "p")
+                .ToList();
+
+            while (paragraphs.Any(x => GetInnerText(x).Contains("@if")))
             {
-                var ifP = paragraphs.First(s => s.InnerText.Contains("@if"));
-                var endIfP = paragraphs.First(s => s.InnerText.Contains("@endif"));
+                var begin = paragraphs.First(x => GetInnerText(x).Contains("@if"));
+                var end = paragraphs.First(x => GetInnerText(x).Contains("@endif"));
+                var statement = GetInnerText(begin).Split(' ');
+                var firstValue = GetObjVal(tags, statement[1]) ?? "NULL";
+                var secondValue = GetObjVal(tags, statement[3]) ?? statement[3];
+                var result = statement.Length == 4
+                    ? EvaluateStatement(
+                        firstValue.ToString(),
+                        statement[2],
+                        secondValue.ToString())
+                    : !bool.Parse(firstValue.ToString());
 
-                var statement = ifP.InnerText.Split(' ');
-
-                //var tagValue = tags[statement[1]] ?? "NULL";
-                var tagValue1 = GetObjVal(tags, statement[1]) ?? "NULL";
-                var tagValue2 = GetObjVal(tags, statement[3]) ?? statement[3];
-
-                var checkStatement = statement.Length == 4
-                    ? EvaluateStatement(tagValue1.ToString(), statement[2], tagValue2.ToString())
-                    : !bool.Parse(tagValue1.ToString());
-
-                if (!checkStatement)
+                if (!result)
                 {
-                    var paragraphIfIndex = elementList.FindIndex(a => a == ifP);
-                    var paragraphEndIfIndex = elementList.FindIndex(a => a == endIfP);
-
-                    for (int i = paragraphIfIndex + 1; i <= paragraphEndIfIndex - 1; i++)
+                    var beginIndex = elements.IndexOf(begin);
+                    var endIndex = elements.IndexOf(end);
+                    for (var index = beginIndex + 1; index < endIndex; index++)
                     {
-                        elementList[i].Remove();
+                        elements[index].Remove();
                     }
                 }
 
-                // Remove processed paragraphs from the list to avoid an infinite loop.
-                paragraphs.Remove(ifP);
-                paragraphs.Remove(endIfP);
-                if (ifP.Parent != null)
-                    ifP.Remove();
-                if (endIfP.Parent != null)
-                    endIfP.Remove();
+                paragraphs.Remove(begin);
+                paragraphs.Remove(end);
+                begin.Remove();
+                end.Remove();
             }
         }
 
-        /// <summary>
-        /// Processes @if blocks.
-        /// </summary>
-        /// <param name="xmlElement">The parent element of the @if block.</param>
-        /// <param name="tags"></param>
-        private static void ReplaceIfStatements(OpenXmlElement xmlElement, Dictionary<string, object> tags)
+        private static void ReplaceIfStatements(
+            XElement xmlElement,
+            Dictionary<string, object> tags)
         {
-            var descendants = xmlElement.Descendants().ToList();
-
-            ReplaceIfStatements(xmlElement, descendants, tags);
+            ReplaceIfStatements(xmlElement, xmlElement.Descendants().ToList(), tags);
         }
 
         private static string EvaluateIfStatement(string text)
         {
-            const string ifStartTag = "{{if(";
-            const string ifEndTag = ")if";
-            const string endIfTag = "endif}}";
+            const string start = "{{if(";
+            const string end = ")if";
+            const string close = "endif}}";
 
-            while (text.Contains(ifStartTag))
+            while (text.Contains(start))
             {
-                var ifIndex = text.IndexOf(ifStartTag, StringComparison.Ordinal);
-                var ifEndIndex = text.IndexOf(")if", ifIndex, StringComparison.Ordinal);
-
-                var statement = text.Substring(ifIndex + ifStartTag.Length, ifEndIndex - (ifIndex + ifStartTag.Length))
+                var startIndex = text.IndexOf(start, StringComparison.Ordinal);
+                var expressionEnd = text.IndexOf(end, startIndex, StringComparison.Ordinal);
+                var statement = text.Substring(
+                        startIndex + start.Length,
+                        expressionEnd - startIndex - start.Length)
                     .Split(',');
+                var result = EvaluateStatement(statement[0], statement[1], statement[2]);
 
-                var checkStatement = EvaluateStatement(statement[0], statement[1], statement[2]);
-
-                if (checkStatement)
+                if (result)
                 {
-                    text = text.Remove(ifIndex, ifEndIndex - ifIndex + ifEndTag.Length);
-                    var endIfFinalIndex = text.IndexOf(endIfTag, StringComparison.Ordinal);
-                    text = text.Remove(endIfFinalIndex, endIfTag.Length);
+                    text = text.Remove(
+                        startIndex,
+                        expressionEnd - startIndex + end.Length);
+                    var closeIndex = text.IndexOf(close, StringComparison.Ordinal);
+                    text = text.Remove(closeIndex, close.Length);
                 }
                 else
                 {
-                    var endIfFinalIndex = text.IndexOf(endIfTag, StringComparison.Ordinal);
-                    text = text.Remove(ifIndex, endIfFinalIndex - ifIndex + endIfTag.Length);
+                    var closeIndex = text.IndexOf(close, StringComparison.Ordinal);
+                    text = text.Remove(
+                        startIndex,
+                        closeIndex - startIndex + close.Length);
                 }
             }
 
@@ -899,250 +809,300 @@ namespace Apache.Luovell
                    value is IEnumerable<MiniWordHyperLink>;
         }
 
-        private static void AddHyperLink(WordprocessingDocument docx, Run run, object value)
+        private static void AddHyperLink(
+            MiniWordPackage package,
+            MiniWordPart part,
+            XElement run,
+            object value)
         {
-            List<MiniWordHyperLink> links = new List<MiniWordHyperLink>();
+            var links = value as IEnumerable<MiniWordHyperLink>;
+            var hyperlinkValues = links == null
+                ? new[] { (MiniWordHyperLink)value }
+                : links.ToArray();
+            var insertionPoint = run;
 
-            if (value is MiniWordHyperLink)
+            foreach (var link in hyperlinkValues)
             {
-                links.Add((MiniWordHyperLink)value);
+                var relationshipId = package.AddHyperlink(part, link.Url);
+                var hyperlink = new XElement(
+                    part.WordNamespace + "hyperlink",
+                    new XAttribute(part.WordNamespace + "tgtFrame", link.GetTargetFrame()),
+                    new XAttribute(part.OfficeRelationshipNamespace + "id", relationshipId),
+                    new XAttribute(part.WordNamespace + "docLocation", link.Url),
+                    new XElement(
+                        part.WordNamespace + "r",
+                        new XElement(
+                            part.WordNamespace + "rPr",
+                            new XElement(
+                                part.WordNamespace + "rStyle",
+                                new XAttribute(part.WordNamespace + "val", "Hyperlink")),
+                            new XElement(
+                                part.WordNamespace + "color",
+                                new XAttribute(
+                                    part.WordNamespace + "val",
+                                    "0000ff"),
+                                new XAttribute(
+                                    part.WordNamespace + "themeColor",
+                                    "hyperlink")),
+                            new XElement(
+                                part.WordNamespace + "u",
+                                new XAttribute(
+                                    part.WordNamespace + "val",
+                                    GetUnderlineValue(link.UnderLineValue)))),
+                        new XElement(part.WordNamespace + "t", link.Text)));
+
+                insertionPoint.AddAfterSelf(hyperlink);
+                insertionPoint = hyperlink;
+            }
+        }
+
+        private static void AddColorText(
+            XElement run,
+            MiniWordColorText[] values)
+        {
+            var insertionPoint = run;
+            var wordNamespace = run.Name.Namespace;
+            foreach (var value in values)
+            {
+                var properties = new XElement(wordNamespace + "rPr");
+                if (!string.IsNullOrEmpty(value.FontColor))
+                {
+                    properties.Add(new XElement(
+                        wordNamespace + "color",
+                        new XAttribute(
+                            wordNamespace + "val",
+                            value.FontColor.Replace("#", ""))));
+                }
+
+                if (!string.IsNullOrEmpty(value.HighlightColor))
+                {
+                    properties.Add(new XElement(
+                        wordNamespace + "shd",
+                        new XAttribute(
+                            wordNamespace + "val",
+                            "clear"),
+                        new XAttribute(
+                            wordNamespace + "fill",
+                            value.HighlightColor.Replace("#", ""))));
+                }
+
+                var newRun = new XElement(
+                    wordNamespace + "r",
+                    properties,
+                    new XElement(wordNamespace + "t", value.Text));
+                insertionPoint.AddAfterSelf(newRun);
+                insertionPoint = newRun;
+            }
+        }
+
+        private static void AddPicture(
+            MiniWordPackage package,
+            MiniWordPart part,
+            XElement run,
+            MiniWordPicture picture)
+        {
+            var data = picture.Bytes;
+            if (picture.Path != null)
+            {
+                data = File.ReadAllBytes(picture.Path);
+            }
+
+            if (data == null)
+            {
+                throw new InvalidDataException("The picture does not contain any data");
+            }
+
+            var relationshipId = package.AddImage(part, picture, data);
+            if (picture.WrappingType == MiniWordPictureWrappingType.Anchor)
+            {
+                AddPictureAnchor(package, part, run, relationshipId, picture);
             }
             else
             {
-                links.AddRange((IEnumerable<MiniWordHyperLink>)value);
-            }
-
-            foreach (var linkInfo in links)
-            {
-                var mainPart = docx.MainDocumentPart;
-                var hyperlink = GetHyperLink(mainPart, linkInfo);
-                run.Append(hyperlink);
-                run.Append(new Break());
+                AddPictureInline(package, part, run, relationshipId, picture);
             }
         }
 
-        private static Hyperlink GetHyperLink(MainDocumentPart mainPart, MiniWordHyperLink linkInfo)
+        private static void AddPictureInline(
+            MiniWordPackage package,
+            MiniWordPart part,
+            XElement run,
+            string relationshipId,
+            MiniWordPicture picture)
         {
-            var hr = mainPart.AddHyperlinkRelationship(new Uri(linkInfo.Url), true);
-            Hyperlink xmlHyperLink = new Hyperlink(new RunProperties(
-                    new RunStyle { Val = "Hyperlink", },
-                    new Underline { Val = linkInfo.UnderLineValue },
-                    new Color { ThemeColor = ThemeColorValues.Hyperlink }),
-                new Text(linkInfo.Text)
-            )
-            {
-                DocLocation = linkInfo.Url,
-                Id = hr.Id,
-                TargetFrame = linkInfo.GetTargetFrame()
-            };
-            return xmlHyperLink;
+            run.Add(new XElement(
+                part.WordNamespace + "drawing",
+                new XElement(
+                    part.DrawingNamespace + "inline",
+                    new XAttribute("distT", "0"),
+                    new XAttribute("distB", "0"),
+                    new XAttribute("distL", "0"),
+                    new XAttribute("distR", "0"),
+                    new XElement(
+                        part.DrawingNamespace + "extent",
+                        new XAttribute("cx", picture.Cx),
+                        new XAttribute("cy", picture.Cy)),
+                    new XElement(
+                        part.DrawingNamespace + "effectExtent",
+                        new XAttribute("l", "0"),
+                        new XAttribute("t", "0"),
+                        new XAttribute("r", "0"),
+                        new XAttribute("b", "0")),
+                    CreateDrawingProperties(package, part, picture),
+                    new XElement(
+                        part.DrawingNamespace + "cNvGraphicFramePr",
+                        new XElement(
+                            part.DrawingMainNamespace + "graphicFrameLocks",
+                            new XAttribute("noChangeAspect", "1"))),
+                    CreateGraphic(part, relationshipId, picture))));
         }
 
-        private static void AddColorText(Run run, MiniWordColorText[] miniWordColorTextArray)
+        private static void AddPictureAnchor(
+            MiniWordPackage package,
+            MiniWordPart part,
+            XElement run,
+            string relationshipId,
+            MiniWordPicture picture)
         {
-            RunProperties runPro = null;
-            foreach (var miniWordColorText in miniWordColorTextArray)
+            run.Add(new XElement(
+                part.WordNamespace + "drawing",
+                new XElement(
+                    part.DrawingNamespace + "anchor",
+                    new XAttribute("distT", "0"),
+                    new XAttribute("distB", "0"),
+                    new XAttribute("distL", "114300"),
+                    new XAttribute("distR", "114300"),
+                    new XAttribute("simplePos", "0"),
+                    new XAttribute("relativeHeight", "0"),
+                    new XAttribute("behindDoc", picture.BehindDoc ? "1" : "0"),
+                    new XAttribute("locked", "0"),
+                    new XAttribute("layoutInCell", "1"),
+                    new XAttribute("allowOverlap", picture.AllowOverlap ? "1" : "0"),
+                    new XElement(
+                        part.DrawingNamespace + "simplePos",
+                        new XAttribute("x", "0"),
+                        new XAttribute("y", "0")),
+                    new XElement(
+                        part.DrawingNamespace + "positionH",
+                        new XAttribute("relativeFrom", "column"),
+                        new XElement(
+                            part.DrawingNamespace + "posOffset",
+                            picture.HorizontalPositionOffset * 9525)),
+                    new XElement(
+                        part.DrawingNamespace + "positionV",
+                        new XAttribute("relativeFrom", "paragraph"),
+                        new XElement(
+                            part.DrawingNamespace + "posOffset",
+                            picture.VerticalPositionOffset * 9525)),
+                    new XElement(
+                        part.DrawingNamespace + "extent",
+                        new XAttribute("cx", picture.Cx),
+                        new XAttribute("cy", picture.Cy)),
+                    new XElement(
+                        part.DrawingNamespace + "effectExtent",
+                        new XAttribute("l", "0"),
+                        new XAttribute("t", "0"),
+                        new XAttribute("r", "0"),
+                        new XAttribute("b", "0")),
+                    new XElement(part.DrawingNamespace + "wrapNone"),
+                    CreateDrawingProperties(package, part, picture),
+                    new XElement(part.DrawingNamespace + "cNvGraphicFramePr"),
+                    CreateGraphic(part, relationshipId, picture))));
+        }
+
+        private static XElement CreateDrawingProperties(
+            MiniWordPackage package,
+            MiniWordPart part,
+            MiniWordPicture picture)
+        {
+            return new XElement(
+                part.DrawingNamespace + "docPr",
+                new XAttribute("id", package.GetNextDrawingId(part)),
+                new XAttribute("name", "Picture " + Guid.NewGuid().ToString("N")));
+        }
+
+        private static XElement CreateGraphic(
+            MiniWordPart part,
+            string relationshipId,
+            MiniWordPicture picture)
+        {
+            return new XElement(
+                part.DrawingMainNamespace + "graphic",
+                new XElement(
+                    part.DrawingMainNamespace + "graphicData",
+                    new XAttribute(
+                        "uri",
+                        part.PictureNamespace.ToString()),
+                    new XElement(
+                        part.PictureNamespace + "pic",
+                        new XElement(
+                            part.PictureNamespace + "nvPicPr",
+                            new XElement(
+                                part.PictureNamespace + "cNvPr",
+                                new XAttribute("id", "0"),
+                                new XAttribute(
+                                    "name",
+                                    "Image " + Guid.NewGuid().ToString("N") + "." +
+                                    picture.Extension)),
+                            new XElement(part.PictureNamespace + "cNvPicPr")),
+                        new XElement(
+                            part.PictureNamespace + "blipFill",
+                            new XElement(
+                                part.DrawingMainNamespace + "blip",
+                                new XAttribute(
+                                    part.OfficeRelationshipNamespace + "embed",
+                                    relationshipId),
+                                new XAttribute("cstate", "print")),
+                            new XElement(
+                                part.DrawingMainNamespace + "stretch",
+                                new XElement(part.DrawingMainNamespace + "fillRect"))),
+                        new XElement(
+                            part.PictureNamespace + "spPr",
+                            new XElement(
+                                part.DrawingMainNamespace + "xfrm",
+                                new XElement(
+                                    part.DrawingMainNamespace + "off",
+                                    new XAttribute("x", "0"),
+                                    new XAttribute("y", "0")),
+                                new XElement(
+                                    part.DrawingMainNamespace + "ext",
+                                    new XAttribute("cx", picture.Cx),
+                                    new XAttribute("cy", picture.Cy))),
+                            new XElement(
+                                part.DrawingMainNamespace + "prstGeom",
+                                new XAttribute("prst", "rect"),
+                                new XElement(part.DrawingMainNamespace + "avLst"))))));
+        }
+
+        private static string GetInnerText(XElement element)
+        {
+            return string.Concat(element.DescendantsAndSelf(element.Name.Namespace + "t")
+                .Select(x => x.Value));
+        }
+
+        private static string GetUnderlineValue(UnderlineValues value)
+        {
+            switch (value)
             {
-                runPro = new RunProperties();
-                Text text = new Text(miniWordColorText.Text);
-                Color color = new Color() { Val = miniWordColorText.FontColor?.Replace("#", "") };
-                Shading shading = new Shading() { Fill = miniWordColorText.HighlightColor?.Replace("#", "") };
-                runPro.Append(shading);
-                runPro.Append(color);
-                run.Append(runPro);
-                run.Append(text);
+                case UnderlineValues.Words: return "words";
+                case UnderlineValues.Double: return "double";
+                case UnderlineValues.Thick: return "thick";
+                case UnderlineValues.Dotted: return "dotted";
+                case UnderlineValues.DottedHeavy: return "dottedHeavy";
+                case UnderlineValues.Dash: return "dash";
+                case UnderlineValues.DashedHeavy: return "dashedHeavy";
+                case UnderlineValues.DashLong: return "dashLong";
+                case UnderlineValues.DashLongHeavy: return "dashLongHeavy";
+                case UnderlineValues.DotDash: return "dotDash";
+                case UnderlineValues.DashDotHeavy: return "dashDotHeavy";
+                case UnderlineValues.DotDotDash: return "dotDotDash";
+                case UnderlineValues.DashDotDotHeavy: return "dashDotDotHeavy";
+                case UnderlineValues.Wave: return "wave";
+                case UnderlineValues.WavyHeavy: return "wavyHeavy";
+                case UnderlineValues.WavyDouble: return "wavyDouble";
+                case UnderlineValues.None: return "none";
+                default: return "single";
             }
-        }
-
-        private static void AddPicture(OpenXmlElement appendElement, string relationshipId, MiniWordPicture pic)
-        {
-            // Define the reference of the image.
-            var element =
-                new Drawing(
-                    new DW.Inline(
-                        new DW.Extent() { Cx = pic.Cx, Cy = pic.Cy },
-                        new DW.EffectExtent()
-                        {
-                            LeftEdge = 0L,
-                            TopEdge = 0L,
-                            RightEdge = 0L,
-                            BottomEdge = 0L
-                        },
-                        new DW.DocProperties()
-                        {
-                            Id = (UInt32Value)1U,
-                            Name = $"Picture {Guid.NewGuid().ToString()}"
-                        },
-                        new DW.NonVisualGraphicFrameDrawingProperties(
-                            new A.GraphicFrameLocks() { NoChangeAspect = true }),
-                        new A.Graphic(
-                            new A.GraphicData(
-                                    new PIC.Picture(
-                                        new PIC.NonVisualPictureProperties(
-                                            new PIC.NonVisualDrawingProperties()
-                                            {
-                                                Id = (UInt32Value)0U,
-                                                Name = $"Image {Guid.NewGuid().ToString()}.{pic.Extension}"
-                                            },
-                                            new PIC.NonVisualPictureDrawingProperties()),
-                                        new PIC.BlipFill(
-                                            new A.Blip(
-                                                new A.BlipExtensionList(
-                                                    new A.BlipExtension()
-                                                    {
-                                                        Uri =
-                                                            $"{{{Guid.NewGuid().ToString("n")}}}"
-                                                    })
-                                            )
-                                            {
-                                                Embed = relationshipId,
-                                                CompressionState =
-                                                    A.BlipCompressionValues.Print
-                                            },
-                                            new A.Stretch(
-                                                new A.FillRectangle())),
-                                        new PIC.ShapeProperties(
-                                            new A.Transform2D(
-                                                new A.Offset() { X = 0L, Y = 0L },
-                                                new A.Extents() { Cx = pic.Cx, Cy = pic.Cy }),
-                                            new A.PresetGeometry(
-                                                    new A.AdjustValueList()
-                                                )
-                                                { Preset = A.ShapeTypeValues.Rectangle }))
-                                )
-                                { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" })
-                    )
-                    {
-                        DistanceFromTop = (UInt32Value)0U,
-                        DistanceFromBottom = (UInt32Value)0U,
-                        DistanceFromLeft = (UInt32Value)0U,
-                        DistanceFromRight = (UInt32Value)0U,
-                        EditId = "50D07946"
-                    });
-            appendElement.Append((element));
-        }
-
-        private static void AddPictureAnchor(OpenXmlElement appendElement, string relationshipId, MiniWordPicture pic)
-        {
-            Drawing drawing13 = new Drawing();
-
-            DW.Anchor anchor3 = new DW.Anchor()
-            {
-                DistanceFromTop = (UInt32Value)0U, DistanceFromBottom = (UInt32Value)0U,
-                DistanceFromLeft = (UInt32Value)114300U, DistanceFromRight = (UInt32Value)114300U,
-                SimplePos = false, RelativeHeight = (UInt32Value)0U, BehindDoc = pic.BehindDoc, Locked = false,
-                LayoutInCell = true, AllowOverlap = pic.AllowOverlap, EditId = "1EACBECC", AnchorId = "5AF073F3"
-            };
-            DW.SimplePosition simplePosition3 = new DW.SimplePosition() { X = 0L, Y = 0L };
-
-            DW.HorizontalPosition horizontalPosition3 = new DW.HorizontalPosition()
-                { RelativeFrom = DW.HorizontalRelativePositionValues.Column };
-            DW.PositionOffset positionOffset5 = new DW.PositionOffset();
-            positionOffset5.Text = $"{pic.HorizontalPositionOffset * 9525}";
-
-            horizontalPosition3.Append(positionOffset5);
-
-            DW.VerticalPosition verticalPosition3 = new DW.VerticalPosition()
-                { RelativeFrom = DW.VerticalRelativePositionValues.Paragraph };
-            DW.PositionOffset positionOffset6 = new DW.PositionOffset();
-            positionOffset6.Text = $"{pic.VerticalPositionOffset * 9525}";
-
-            verticalPosition3.Append(positionOffset6);
-            DW.Extent extent13 = new DW.Extent() { Cx = pic.Cx, Cy = pic.Cy };
-
-
-            DW.EffectExtent effectExtent13 = new DW.EffectExtent()
-                { LeftEdge = 0L, TopEdge = 0L, RightEdge = 0L, BottomEdge = 0L };
-            DW.WrapNone wrapNone3 = new DW.WrapNone();
-
-
-            DW.DocProperties docProperties13 = new DW.DocProperties()
-                { Id = (UInt32Value)774829591U, Name = $"Picture {Guid.NewGuid().ToString()}" };
-
-            DW.NonVisualGraphicFrameDrawingProperties nonVisualGraphicFrameDrawingProperties13 =
-                new DW.NonVisualGraphicFrameDrawingProperties();
-
-            A.GraphicFrameLocks graphicFrameLocks13 = new A.GraphicFrameLocks() { NoChangeAspect = true };
-            graphicFrameLocks13.AddNamespaceDeclaration("a",
-                "http://schemas.openxmlformats.org/drawingml/2006/main");
-
-            nonVisualGraphicFrameDrawingProperties13.Append(graphicFrameLocks13);
-
-            A.Graphic graphic13 = new A.Graphic();
-            graphic13.AddNamespaceDeclaration("a", "http://schemas.openxmlformats.org/drawingml/2006/main");
-
-            A.GraphicData graphicData13 = new A.GraphicData()
-                { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" };
-
-            PIC.Picture picture13 = new PIC.Picture();
-            picture13.AddNamespaceDeclaration("pic", "http://schemas.openxmlformats.org/drawingml/2006/picture");
-
-            PIC.NonVisualPictureProperties nonVisualPictureProperties13 = new PIC.NonVisualPictureProperties();
-            PIC.NonVisualDrawingProperties nonVisualDrawingProperties13 = new PIC.NonVisualDrawingProperties()
-                { Id = (UInt32Value)0U, Name = $"Image {Guid.NewGuid().ToString()}.{pic.Extension}" };
-            PIC.NonVisualPictureDrawingProperties nonVisualPictureDrawingProperties13 =
-                new PIC.NonVisualPictureDrawingProperties();
-
-            nonVisualPictureProperties13.Append(nonVisualDrawingProperties13);
-            nonVisualPictureProperties13.Append(nonVisualPictureDrawingProperties13);
-
-            PIC.BlipFill blipFill13 = new PIC.BlipFill();
-
-            A.Blip blip13 = new A.Blip()
-                { Embed = relationshipId, CompressionState = A.BlipCompressionValues.Print };
-
-            A.BlipExtensionList blipExtensionList11 = new A.BlipExtensionList();
-            A.BlipExtension blipExtension11 = new A.BlipExtension() { Uri = $"{{{Guid.NewGuid().ToString("n")}}}" };
-
-            blipExtensionList11.Append(blipExtension11);
-
-            blip13.Append(blipExtensionList11);
-
-            A.Stretch stretch13 = new A.Stretch();
-            A.FillRectangle fillRectangle13 = new A.FillRectangle();
-
-            stretch13.Append(fillRectangle13);
-
-            blipFill13.Append(blip13);
-            blipFill13.Append(stretch13);
-
-            PIC.ShapeProperties shapeProperties13 = new PIC.ShapeProperties();
-
-            A.Transform2D transform2D13 = new A.Transform2D();
-            A.Offset offset13 = new A.Offset() { X = 0L, Y = 0L };
-            A.Extents extents13 = new A.Extents() { Cx = pic.Cx, Cy = pic.Cy };
-
-            transform2D13.Append(offset13);
-            transform2D13.Append(extents13);
-
-            A.PresetGeometry presetGeometry13 = new A.PresetGeometry() { Preset = A.ShapeTypeValues.Rectangle };
-            A.AdjustValueList adjustValueList13 = new A.AdjustValueList();
-
-            presetGeometry13.Append(adjustValueList13);
-
-            shapeProperties13.Append(transform2D13);
-            shapeProperties13.Append(presetGeometry13);
-
-            picture13.Append(nonVisualPictureProperties13);
-            picture13.Append(blipFill13);
-            picture13.Append(shapeProperties13);
-
-            graphicData13.Append(picture13);
-
-            graphic13.Append(graphicData13);
-
-            anchor3.Append(simplePosition3);
-            anchor3.Append(horizontalPosition3);
-            anchor3.Append(verticalPosition3);
-            anchor3.Append(extent13);
-            anchor3.Append(effectExtent13);
-            anchor3.Append(wrapNone3);
-            anchor3.Append(docProperties13);
-            anchor3.Append(nonVisualGraphicFrameDrawingProperties13);
-            anchor3.Append(graphic13);
-
-            drawing13.Append(anchor3);
-            appendElement.Append((drawing13));
         }
 
         private static byte[] GetBytes(string path)
@@ -1150,14 +1110,21 @@ namespace Apache.Luovell
             return GetByteAsync(path).GetAwaiter().GetResult();
         }
 
-        private static async Task<byte[]> GetByteAsync(string path, CancellationToken token = default(CancellationToken))
+        private static async Task<byte[]> GetByteAsync(
+            string path,
+            CancellationToken token = default(CancellationToken))
         {
-            using (var st = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096, true))
-            using (var ms = new MemoryStream())
+            using (var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite,
+                4096,
+                true))
+            using (var output = new MemoryStream())
             {
-                //use default size 81920
-                await st.CopyToAsync(ms, 81920, token).ConfigureAwait(false);
-                return ms.ToArray();
+                await stream.CopyToAsync(output, 81920, token).ConfigureAwait(false);
+                return output.ToArray();
             }
         }
     }
