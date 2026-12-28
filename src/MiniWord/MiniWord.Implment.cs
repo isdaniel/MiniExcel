@@ -422,7 +422,7 @@ namespace Apache.Luovell
             var runs = paragraph.Descendants(wordNamespace + "r").ToArray();
             foreach (var run in runs)
             {
-                var texts = run.Descendants(wordNamespace + "t").ToArray();
+                var texts = run.Elements(wordNamespace + "t").ToArray();
                 foreach (var text in texts)
                 {
                     foreach (var tag in tags)
@@ -446,18 +446,22 @@ namespace Apache.Luovell
                         }
 
                         ReplaceValue(
-                            run,
+                            text.Parent,
                             text,
                             fullMatch ? tag.Key : partialMatch.Groups[1].Value,
                             fullMatch ? tag.Value : GetObjVal(tags, partialMatch.Groups[1].Value),
                             package,
                             part);
+                        if (text.Parent == null)
+                        {
+                            break;
+                        }
                     }
 
                     if (text.Parent != null)
                     {
                         text.Value = EvaluateIfStatement(text.Value);
-                        AddLineBreaks(run, text);
+                        AddLineBreaks(text);
                     }
                 }
             }
@@ -481,13 +485,13 @@ namespace Apache.Luovell
                 {
                     if (!first)
                     {
-                        run.Add(new XElement(part.WordNamespace + "br"));
+                        text.AddBeforeSelf(new XElement(part.WordNamespace + "br"));
                     }
 
                     var clone = new XElement(text);
                     clone.Value = EvaluateIfStatement(
                         text.Value.Replace(placeholder, item));
-                    run.Add(clone);
+                    text.AddBeforeSelf(clone);
                     first = false;
                 }
 
@@ -522,7 +526,7 @@ namespace Apache.Luovell
                     index == generatedItems.Count - 1
                         ? item.Item1
                         : item.Item1 + item.Item2));
-                run.Add(generated);
+                text.AddBeforeSelf(generated);
                 text.Remove();
             }
             else if (IsHyperLink(value))
@@ -530,28 +534,27 @@ namespace Apache.Luovell
                 AddHyperLink(package, part, run, value);
                 text.Remove();
             }
-            else if (value is MiniWordColorText)
+            else if (value is MiniWordColorText || value is MiniWordColorText[])
             {
-                AddColorText(run, new[] { (MiniWordColorText)value });
-                text.Remove();
-            }
-            else if (value is MiniWordColorText[])
-            {
-                AddColorText(run, (MiniWordColorText[])value);
+                SplitRunAfter(run, text);
+                var colors = value as MiniWordColorText[] ?? new[] { (MiniWordColorText)value };
+                AddColorText(run, colors);
                 text.Remove();
             }
             else if (value is IEnumerable<MiniWordPicture>)
             {
+                SplitRunAfter(run, text);
                 foreach (var picture in (IEnumerable<MiniWordPicture>)value)
                 {
                     AddPicture(package, part, run, picture);
+                    run.Add(new XElement(part.WordNamespace + "t", " "));
                 }
 
-                run.Add(new XElement(part.WordNamespace + "t", " "));
                 text.Remove();
             }
             else if (value is MiniWordPicture)
             {
+                SplitRunAfter(run, text);
                 AddPicture(package, part, run, (MiniWordPicture)value);
                 text.Remove();
             }
@@ -564,29 +567,22 @@ namespace Apache.Luovell
             }
         }
 
-        private static void AddLineBreaks(XElement run, XElement text)
+        private static void AddLineBreaks(XElement text)
         {
-            var parts = Regex.Split(text.Value, "(<[a-zA-Z/].*?>|\n|\r\n)")
-                .Where(x => x != "\n" && x != "\r\n")
-                .ToArray();
-
-            if (parts.Length <= 1)
+            if (text.Value.IndexOf('\n') < 0)
             {
                 return;
             }
 
-            var first = true;
-            foreach (var value in parts)
+            var lines = Regex.Split(text.Value, "\r\n|\n");
+            for (var i = 0; i < lines.Length; i++)
             {
-                if (!first)
+                if (i > 0)
                 {
-                    run.Add(new XElement(text.Name.Namespace + "br"));
+                    text.AddBeforeSelf(new XElement(text.Name.Namespace + "br"));
                 }
 
-                var clone = new XElement(text);
-                clone.Value = value;
-                run.Add(clone);
-                first = false;
+                text.AddBeforeSelf(new XElement(text.Name, text.Attributes(), lines[i]));
             }
 
             text.Remove();
@@ -788,6 +784,25 @@ namespace Apache.Luovell
             return text;
         }
 
+        private static void SplitRunAfter(XElement run, XElement text)
+        {
+            if (text.NextNode == null)
+            {
+                return;
+            }
+
+            // Move the original nodes so the pending text replacements still target them.
+            var tail = new XElement(run.Name, run.Attributes(), run.Element(run.Name.Namespace + "rPr"));
+            while (text.NextNode != null)
+            {
+                var next = text.NextNode;
+                next.Remove();
+                tail.Add(next);
+            }
+
+            run.AddAfterSelf(tail);
+        }
+
         private static bool IsHyperLink(object value)
         {
             return value is MiniWordHyperLink ||
@@ -847,37 +862,66 @@ namespace Apache.Luovell
         {
             var insertionPoint = run;
             var wordNamespace = run.Name.Namespace;
+            var template = run.Element(wordNamespace + "rPr");
             foreach (var value in values)
             {
-                var properties = new XElement(wordNamespace + "rPr");
+                var properties = template == null
+                    ? new XElement(wordNamespace + "rPr")
+                    : new XElement(template);
                 if (!string.IsNullOrEmpty(value.FontColor))
                 {
-                    properties.Add(new XElement(
+                    SetRunProperty(properties, new XElement(
                         wordNamespace + "color",
-                        new XAttribute(
-                            wordNamespace + "val",
-                            value.FontColor.Replace("#", ""))));
+                        new XAttribute(wordNamespace + "val", value.FontColor.Replace("#", ""))));
                 }
 
                 if (!string.IsNullOrEmpty(value.HighlightColor))
                 {
-                    properties.Add(new XElement(
+                    // Highlighting takes precedence over shading in WordprocessingML.
+                    properties.Element(wordNamespace + "highlight")?.Remove();
+                    SetRunProperty(properties, new XElement(
                         wordNamespace + "shd",
-                        new XAttribute(
-                            wordNamespace + "val",
-                            "clear"),
-                        new XAttribute(
-                            wordNamespace + "fill",
-                            value.HighlightColor.Replace("#", ""))));
+                        new XAttribute(wordNamespace + "val", "clear"),
+                        new XAttribute(wordNamespace + "fill", value.HighlightColor.Replace("#", ""))));
                 }
 
                 var newRun = new XElement(
-                    wordNamespace + "r",
+                    run.Name,
+                    run.Attributes(),
                     properties,
-                    new XElement(wordNamespace + "t", value.Text));
+                    new XElement(wordNamespace + "t",
+                        new XAttribute(XNamespace.Xml + "space", "preserve"),
+                        value.Text ?? string.Empty));
                 insertionPoint.AddAfterSelf(newRun);
                 insertionPoint = newRun;
             }
+        }
+
+        // WordprocessingML requires run properties in schema order.
+        private static void SetRunProperty(XElement properties, XElement property)
+        {
+            var existing = properties.Element(property.Name);
+            if (existing != null)
+            {
+                existing.ReplaceWith(property);
+                return;
+            }
+
+            var isColor = property.Name.LocalName == "color";
+            foreach (var sibling in properties.Elements())
+            {
+                var name = sibling.Name.LocalName;
+                if (name is "fitText" or "vertAlign" or "rtl" or "cs" or "em" or "lang" or
+                    "eastAsianLayout" or "specVanish" or "oMath" or "rPrChange" ||
+                    (isColor && name is "spacing" or "w" or "kern" or "position" or "sz" or
+                        "szCs" or "highlight" or "u" or "effect" or "bdr" or "shd"))
+                {
+                    sibling.AddBeforeSelf(property);
+                    return;
+                }
+            }
+
+            properties.Add(property);
         }
 
         private static void AddPicture(
