@@ -202,20 +202,67 @@ internal sealed partial class CsvReader : IMiniExcelReader
     {
         if (_config.SplitFn is not null)
             return _config.SplitFn(row);
-        
-        //this code from S.O : https://stackoverflow.com/a/11365961/9131476
-        return Regex.Split(row, $"{Regex.Escape(_config.Seperator.ToString())}(?=(?:[^\"]|\"[^\"]*\")*$)")
-            .Select(s => DoubleQuotesRegexImpl.Replace(s, "").Replace("\"\"", "\""))
-            .ToArray();
+
+        return SplitFields(row, _config.Seperator);
     }
 
-#if NET
-    [GeneratedRegex("^\"|\"$")]
-    private static partial Regex DoubleQuotesRegex();
-    private static readonly Regex DoubleQuotesRegexImpl = DoubleQuotesRegex();
-#else
-    private static readonly Regex DoubleQuotesRegexImpl = new Regex("^\"|\"$",  RegexOptions.Compiled);
-#endif
+    /// <summary>
+    /// Cuts a row into fields. A separator ends a field when an even number of quotes follows it, so a separator
+    /// between a pair of quotes stays in the field. At most one quote is removed from each end of a field, and
+    /// the remaining doubled quotes are unescaped. Rows whose quotes do not pair up are cut by the same rule.
+    /// </summary>
+    private static string[] SplitFields(string row, char separator)
+    {
+        var quotesAhead = 0;
+        foreach (var c in row)
+        {
+            if (c == '"')
+                quotesAhead++;
+        }
+
+        var fields = new List<string>();
+        var fieldStart = 0;
+        for (var i = 0; i < row.Length; i++)
+        {
+            var c = row[i];
+            if (c == '"')
+            {
+                quotesAhead--;
+            }
+            else if (c == separator && quotesAhead % 2 == 0)
+            {
+                fields.Add(ExtractField(row, fieldStart, i));
+                fieldStart = i + 1;
+            }
+        }
+
+        fields.Add(ExtractField(row, fieldStart, row.Length));
+        return fields.ToArray();
+    }
+
+    private static string ExtractField(string row, int start, int end)
+    {
+        if (start < end && row[start] == '"')
+            start++;
+
+        string field;
+        if (start < end && row[end - 1] == '"')
+        {
+            field = row.Substring(start, end - 1 - start);
+        }
+        else if (end - start >= 2 && row[end - 1] == '\n' && row[end - 2] == '"')
+        {
+            // A quote that only a final line feed follows is removed as well and the line feed stays.
+            // The regular expression this method replaced did the same, so the output of such rows is unchanged.
+            field = string.Concat(row.Substring(start, end - 2 - start), "\n");
+        }
+        else
+        {
+            field = row.Substring(start, end - start);
+        }
+
+        return field.Contains("\"\"") ? field.Replace("\"\"", "\"") : field;
+    }
 
     public void Dispose()
     {

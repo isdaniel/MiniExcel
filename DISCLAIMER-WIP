@@ -22,12 +22,6 @@ conditions. What follows is a list of issues the project is currently aware of
    (ExcelDataReader, ClosedXML, ExcelNumberFormat and the Bootstrap files of the
    Blazor sample) are not yet appended to LICENSE.
 
- - Two code fragments were copied from Stack Overflow answers. ASF policy does
-   not allow this without the permission of the original author, which has not
-   been obtained:
-     src/MiniExcel.Core/Helpers/TypeHelper.cs (GetGenericIEnumerables)
-     src/MiniExcel.Csv/CsvReader.cs (Split)
-
  - The origin and license of the test fixtures in tests/data and
    tests/MiniWord.Tests/TestData, and of the images in the repository, have not
    been reviewed.
