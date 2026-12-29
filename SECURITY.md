@@ -12,7 +12,7 @@ Please report suspected vulnerabilities privately. Do not share details in
 public issues, pull requests, or discussions.
 
 When private reporting is enabled, you can submit a
-[Security Advisory on GitHub](https://github.com/tonyqus/luovell/security/advisories/new)
+[Security Advisory on GitHub](https://github.com/apache/luovell/security/advisories/new)
 to the maintainers of this repository. If the form is unavailable or the issue
 affects Apache Luovell upstream, email <security@apache.org> with
 **Apache Luovell** in the subject line.
