@@ -56,12 +56,46 @@ dotnet test Luovell.slnx --no-restore
 - Add or update tests for behavior changes
 - Update documentation for public API or workflow changes
 - Run the relevant build and tests before submitting
+- New source and documentation files carry the ASF license header (checked by CI)
 - Reference the related issue in the pull request description
 
 PRs targeting `master` have no fixed minimum approval count. Maintainers can
 request reviewers directly on GitHub and should seek review for high-impact
 changes, including public API changes, architecture changes, and breaking
 changes. Existing branch protections still apply.
+
+## License headers
+
+Every source file and documentation file carries the Apache License 2.0 header.
+The `License header` workflow checks every pull request and every push to
+`master` with [Apache SkyWalking Eyes](https://github.com/apache/skywalking-eyes),
+so a new file without the header fails the check.
+
+Files that are exempt, such as test fixtures, binary files, JSON files,
+generated `*.Designer.cs` files, third-party code, and project, solution and
+resource files, are listed in `.licenserc.yaml` together with the reason.
+
+To add the header to a new file:
+
+- Copy it from an existing file of the same type. The comment style depends on
+  the type: `//` in `.cs`, `#` in `.yml`, `.ps1` and `.editorconfig`, an HTML
+  comment in `.md` and `.props`, and `@* ... *@` in `.razor`.
+- Place it after anything that has to stay first in the file: a UTF-8 byte
+  order mark, a `#!` line or an XML declaration.
+- Keep the line endings of the file. Most `.cs` files use CRLF.
+
+To run the same check locally, install the tool with Go and run it from the
+repository root. The result of the CI check is what counts.
+
+```sh
+go install github.com/apache/skywalking-eyes/cmd/license-eye@v0.9.0
+license-eye -c .licenserc.yaml header check
+```
+
+Do not run `license-eye header fix` on this repository. It writes LF line
+endings into CRLF files, puts the header above a `#!` line (which breaks
+`samples/MiniExcel.Samples.FileBasedApp/export.cs` with error CS9378), and has
+no comment style for `.razor`, `.ps1` and `.runsettings` files.
 
 ## Test dependencies
 
