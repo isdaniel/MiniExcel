@@ -743,26 +743,44 @@ internal partial class OpenXmlTemplate
 
         // https://github.com/mini-software/MiniExcel/issues/771 Saving by template introduces unintended value replication in each row #771
         var notFirstRowElement = new XElement(rowElement);
+        var wholeCellKeys = new HashSet<string>();
         foreach (var cell in notFirstRowElement.Elements(SpreadsheetNs + "c"))
         {
-            // Try <v> first (for t="n"/t="b" cells), then <is><t> (for t="inlineStr" cells)
-            if (cell.Element(SpreadsheetNs + "v") is { } vTag)
-            {
-                if (!NonTemplateRegex.IsMatch(vTag.Value))
-                    vTag.Value = string.Empty;
-            }
-            else
-            {
-                // Handle inline string cells
-                var t = cell.Element(SpreadsheetNs + "is")?.Element(SpreadsheetNs + "t");
-                if (t is not null && !NonTemplateRegex.IsMatch(t.Value))
-                    t.Value = string.Empty;
-            }
+            var value = cell.Element(SpreadsheetNs + "v") ?? cell.Element(SpreadsheetNs + "is")?.Element(SpreadsheetNs + "t");
+            if (value is null)
+                continue;
+
+            var text = value.Value;
+            if (!NonTemplateRegex.IsMatch(text))
+                value.Value = string.Empty;
+            else if (GetWholeCellKey(text) is { } key)
+                wholeCellKeys.Add(key);
         }
 
+        var replacements = new Dictionary<string, string>();
         var nullKeys = new HashSet<string>();
+        MatchEvaluator replace = match => replacements.GetValueOrDefault(match.Groups[1].Value, string.Empty);
+        Func<string, bool> isNullKey = key =>
+        {
+            if (nullKeys.Contains(key))
+                return true;
+
+            // A dictionary can supply an explicit dotted key even when its parent is null.
+            if (replacements.ContainsKey(key))
+                return false;
+
+            foreach (var parent in nullKeys)
+            {
+                if (key.Length > parent.Length && key[parent.Length] == '.' && key.StartsWith(parent, StringComparison.Ordinal))
+                    return true;
+            }
+
+            return false;
+        };
+
         foreach (var item in rowInfo.CellIEnumerableValues)
         {
+            replacements.Clear();
             nullKeys.Clear();
             iEnumerableIndex++;
 
@@ -839,18 +857,17 @@ internal partial class OpenXmlTemplate
                 rowXml.Replace(extract, newCellValue);
             }
 
-            var substXmlRow = rowXml.ToString();
-
+            string substXmlRow;
             if (item is null)
             {
-                substXmlRow = ClearNullCells(substXmlRow, null, serializer);
+                substXmlRow = rowXml.ToString();
+                if (wholeCellKeys.Count > 0 || newCellValue is not null)
+                    substXmlRow = ClearNullCells(substXmlRow, static _ => true, serializer);
+
                 substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, static _ => string.Empty);
             }
             else
             {
-                var replacements = new Dictionary<string, string>();
-                string MatchDelegate(Match x) => replacements.GetValueOrDefault(x.Groups[1].Value, "");
-
                 foreach (var prop in rowInfo.PropsMap)
                 {
                     var propInfo = prop.Value.PropertyInfo;
@@ -912,8 +929,12 @@ internal partial class OpenXmlTemplate
                     continue;
                 }
 
-                substXmlRow = ClearNullCells(rowXml.ToString(), nullKeys, serializer);
-                substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, MatchDelegate);
+                substXmlRow = rowXml.ToString();
+                // A conditional or header replacement can expose a whole-cell placeholder at render time.
+                if (nullKeys.Count > 0 && (newCellValue is not null || isHeaderRow || wholeCellKeys.Any(isNullKey)))
+                    substXmlRow = ClearNullCells(substXmlRow, isNullKey, serializer);
+
+                substXmlRow = ReplaceCollectionPlaceholders(substXmlRow, replace);
                 var conditionalTouchesMarkup = !string.IsNullOrEmpty(newCellValue) && extract.AsSpan().IndexOfAny('<', '>') >= 0;
                 substXmlRow = RemoveEmptyCellValues(substXmlRow, canRemoveEmptyValuesDirectly && !conditionalTouchesMarkup);
             }
@@ -1336,26 +1357,22 @@ internal partial class OpenXmlTemplate
         return true;
     }
 
-    private string ClearNullCells(string rowXml, HashSet<string>? nullKeys, ScopedXmlSerializer serializer)
+    private static string? GetWholeCellKey(string text)
     {
-        if (nullKeys?.Count == 0)
-            return rowXml;
+        // XElement has already decoded the text, so angle brackets are literal, just as in CDATA.
+        var match = LiteralTemplateRegex.Match(text);
+        return match.Success && match.Length == text.Length ? match.Groups[1].Value : null;
+    }
 
+    private string ClearNullCells(string rowXml, Func<string, bool> isNullKey, ScopedXmlSerializer serializer)
+    {
         // Check the original placeholders before substitution so literal text and explicit empty strings survive.
         var rows = ParseRows(rowXml);
         var changed = false;
         foreach (var cell in rows.Elements(SpreadsheetNs + "row").Elements(SpreadsheetNs + "c"))
         {
             var value = cell.Element(SpreadsheetNs + "v") ?? cell.Element(SpreadsheetNs + "is")?.Element(SpreadsheetNs + "t");
-            if (value is null)
-                continue;
-
-            var text = value.Value;
-            var match = TemplateRegex.Match(text);
-            if (!match.Success || match.Length != text.Length)
-                continue;
-
-            if (nullKeys is null || nullKeys.Contains(match.Groups[1].Value))
+            if (value is not null && GetWholeCellKey(value.Value) is { } key && isNullKey(key))
                 changed |= TryClearCellValue(cell, value);
         }
 
@@ -1690,7 +1707,7 @@ internal partial class OpenXmlTemplate
                     {
                         // Resolve the full property path so that nested scalars such as {{Company.Logo}} work.
                         var resolvedValue = cellValue;
-                        if (propNames.Length > 1 && !TryResolvePropertyPath(cellValue, propNames, out resolvedValue))
+                        if (propNames.Length > 1 && !TryResolvePropertyPath(cellValue, propNames, resolveNullParent: !isMultiMatch, out resolvedValue))
                             continue;
 
                         if (GetImageMarker(resolvedValue) is { } imageMarker)

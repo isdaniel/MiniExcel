@@ -67,16 +67,68 @@ public class TemplateBlankCellTests
         Assert.Equal(XLDataType.Text, sheet.Cell("E5").DataType);
     }
 
-    [Fact]
-    public void NestedNullLeavesAStyledBlank()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CountIfSkipsNullParentOrPropertyInRepeatedRows(bool nullParent)
     {
         using var template = CreateTemplate("{{items.Person.Name}}");
-        var items = new[] { new { Person = new { Name = (string?)null } } };
+        var items = new[] { new { Person = nullParent ? null : new { Name = (string?)null } } };
+        using var filled = new MemoryStream();
+        _templater.FillTemplate(filled, template, new { items });
+
+        using var workbook = new XLWorkbook(filled);
+        Assert.Equal(0, workbook.Worksheet(1).Cell("A1").GetDouble());
+        AssertStyledBlanks(filled, workbook, "E1");
+    }
+
+    [Fact]
+    public void NestedScalarsDistinguishNullsFromMissingMembers()
+    {
+        using var template = CreateTemplate("{{person.Name}}", "{{other.Name}}", "{{other.Missing}}", "Name: {{person.Name}}");
+        using var filled = new MemoryStream();
+        _templater.FillTemplate(filled, template, new { person = (object?)null, other = new { Name = (string?)null } });
+
+        using var workbook = new XLWorkbook(filled);
+        AssertStyledBlanks(filled, workbook, "E1", "E2");
+        var sheet = workbook.Worksheet(1);
+        Assert.Equal("{{other.Missing}}", sheet.Cell("E3").GetText());
+        Assert.Equal("Name: {{person.Name}}", sheet.Cell("E4").GetText());
+    }
+
+    [Fact]
+    public void ConditionalBranchCanSelectAWholeCellNull()
+    {
+        using var template = CreateTemplate("@if(score == 1)\n{{items.Name}}\n@else\nName: {{items.Name}}\n@endif");
+        var items = new[] { new { score = 1, Name = (string?)null }, new { score = 2, Name = (string?)null } };
         using var filled = new MemoryStream();
         _templater.FillTemplate(filled, template, new { items });
 
         using var workbook = new XLWorkbook(filled);
         AssertStyledBlanks(filled, workbook, "E1");
+        Assert.Equal("Name: ", workbook.Worksheet(1).Cell("E2").GetText());
+    }
+
+    [Fact]
+    public void MissingMembersAndExplicitDottedKeysKeepTheirText()
+    {
+        using var template = CreateTemplate("{{items.Person.Name}}");
+        var items = new Dictionary<string, object?>[]
+        {
+            new() { ["Person"] = new { Other = (string?)null } },
+            new() { ["Per"] = null },
+            new() { ["Person"] = null, ["Person.Name"] = "IT" },
+            new() { ["Person"] = null, ["Person.Name"] = "" }
+        };
+        using var filled = new MemoryStream();
+        _templater.FillTemplate(filled, template, new { items });
+
+        using var workbook = new XLWorkbook(filled);
+        var sheet = workbook.Worksheet(1);
+        Assert.Equal("", sheet.Cell("E1").GetText());
+        Assert.Equal("", sheet.Cell("E2").GetText());
+        Assert.Equal("IT", sheet.Cell("E3").GetText());
+        Assert.Equal("", sheet.Cell("E4").GetText());
     }
 
     private static MemoryStream CreateTemplate(params string[] values)

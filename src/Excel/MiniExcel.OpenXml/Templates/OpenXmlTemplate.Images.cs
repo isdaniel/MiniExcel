@@ -113,13 +113,14 @@ internal partial class OpenXmlTemplate
     /// value, so that nested scalars (e.g. {{Company.Logo}}) can be resolved. Index 0 is the root
     /// property, which is the <paramref name="root"/> value itself.
     /// </summary>
-    private static bool TryResolvePropertyPath(object? root, string[] segments, out object? value)
+    private static bool TryResolvePropertyPath(object? root, string[] segments, bool resolveNullParent, out object? value)
     {
         value = root;
         for (var i = 1; i < segments.Length; i++)
         {
-            if (value is null)
-                return false;
+            // Only whole-cell placeholders treat a null parent as a resolved null value.
+            if (value is null or DBNull)
+                return resolveNullParent;
 
             var type = value.GetType();
             var property = type.GetProperty(segments[i], BindingFlags.Public | BindingFlags.Instance);

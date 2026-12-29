@@ -867,6 +867,31 @@ public class TemplateMarkupTests
     }
 
     [Fact]
+    public void CountIfSkipsDatabaseNullInWholeCellCDataPlaceholder()
+    {
+        using var template = NewTemplateWithCellMarkup(ws =>
+        {
+            ws.Cell("A1").FormulaA1 = "COUNTIF(B:B,\"<>\")";
+            ws.Cell("B1").Value = "placeholder";
+        }, "B1", """
+            <x:c r="B1" t="inlineStr"><x:is><x:t><![CDATA[{{items.dept>name}}]]></x:t></x:is></x:c>
+            """);
+
+        var items = new[]
+        {
+            new Dictionary<string, object?> { ["dept>name"] = DBNull.Value },
+            new Dictionary<string, object?> { ["dept>name"] = "IT" }
+        };
+        using var source = File.OpenRead(template.FilePath);
+        using var filled = Fill(source, new { items });
+        using var workbook = Open(filled);
+        var sheet = workbook.Worksheet(1);
+        Assert.Equal("IT", sheet.Cell("B2").GetText());
+        Assert.Equal(1, sheet.Cell("A1").GetDouble());
+        Assert.Equal(XLDataType.Blank, sheet.Cell("B1").DataType);
+    }
+
+    [Fact]
     public void PlaceholdersInsideCData_KeepLiteralTextAndEscapeInsertedValues()
     {
         using var template = NewTemplateWithCellMarkup(ws =>
