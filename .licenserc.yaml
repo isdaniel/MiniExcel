@@ -60,11 +60,9 @@ header:
     # src-headers FAQ names such files (README and INSTALL are its examples) as files that may go
     # without a header; this is a PMC judgement.
     - 'SECURITY.md'
-    # Files wholly derived from MIT-licensed code. Remove an entry when the PMC has decided
-    # how to handle it; DISCLAIMER-WIP lists them as a known issue of the first release.
+    # A file wholly derived from MIT-licensed code. Remove the entry when the PMC has decided
+    # how to handle it; DISCLAIMER-WIP lists it as a known issue of the first release.
     - 'src/MiniExcel.OpenXml/Utils/OpenXmlNumberFormatHelper.cs'
-    - 'src/MiniExcel.OpenXml/Utils/OpenXmlZip.cs'
-    - 'src/MiniExcel.OpenXml/Helpers/XmlHelper.cs'
   comment: never
   language:
     C#:

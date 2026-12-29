@@ -11,16 +11,14 @@ policy. For example, releases may have incomplete or un-reviewed licensing
 conditions. What follows is a list of issues the project is currently aware of
 (this list is likely to be incomplete):
 
- - Three source files are wholly derived from MIT-licensed code and do not carry
-   the ASF source header. The PMC has not yet decided how they are to be
+ - One source file is wholly derived from MIT-licensed code and does not carry
+   the ASF source header. The PMC has not yet decided how it is to be
    treated.
      src/MiniExcel.OpenXml/Utils/OpenXmlNumberFormatHelper.cs (ExcelNumberFormat)
-     src/MiniExcel.OpenXml/Utils/OpenXmlZip.cs (ExcelDataReader)
-     src/MiniExcel.OpenXml/Helpers/XmlHelper.cs (ClosedXML)
 
  - The license texts of the MIT-licensed code that this repository bundles
-   (ExcelDataReader, ClosedXML, ExcelNumberFormat and the Bootstrap files of the
-   Blazor sample) are not yet appended to LICENSE.
+   (ExcelDataReader, ClosedXML and the Bootstrap files of the Blazor sample) are
+   not yet appended to LICENSE.
 
  - The origin and license of the test fixtures in tests/data and
    tests/MiniWord.Tests/TestData, and of the images in the repository, have not
