@@ -6,7 +6,8 @@
 
     <PropertyGroup>
         <Title>MiniExcel</Title>
-        <PackageId>MiniExcel</PackageId>
+        <!-- Not packed. The id differs from the one of the compatibility package src/Package.MiniExcel, which references this module through Apache.Luovell.Excel: NuGet restore rejects two projects with the same id. -->
+        <PackageId>MiniExcel.Implementation</PackageId>
         <IsPackable>false</IsPackable>
     </PropertyGroup>
 

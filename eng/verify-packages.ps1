@@ -193,21 +193,24 @@ try {
     }
 
     $expectedAssemblies = [ordered]@{
-        "Apache.Luovell.Excel" = @(
+        "Apache.Luovell.Excel"              = @(
             "MiniExcel",
             "MiniExcel.Core",
             "MiniExcel.Csv",
             "MiniExcel.OpenXml"
         )
-        "Apache.Luovell"       = @(
-            "Luovell",
-            "MiniExcel",
-            "MiniExcel.Core",
-            "MiniExcel.Csv",
-            "MiniExcel.OpenXml",
-            "MiniExcel.OpenXml.FluentMapping",
-            "MiniPdf",
+        "Apache.Luovell.Excel.FluentMapping" = @(
+            "MiniExcel.OpenXml.FluentMapping"
+        )
+        "Apache.Luovell.Word"               = @(
             "MiniWord"
+        )
+        "Apache.Luovell.Pdf"                = @(
+            "MiniPdf"
+        )
+        # The umbrella carries only its own assembly. The module packages above carry the rest.
+        "Apache.Luovell"                    = @(
+            "Luovell"
         )
     }
 
