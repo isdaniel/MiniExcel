@@ -1,0 +1,73 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+# Configuration of the "License header" workflow (.github/workflows/license-header.yml),
+# which runs Apache SkyWalking Eyes in check mode.
+#
+# Every file is checked unless it is listed under paths-ignore. A new file type or a
+# new file that needs no header must be added there together with the reason.
+header:
+  license:
+    spdx-id: Apache-2.0
+    copyright-owner: Apache Software Foundation
+  paths:
+    - '**'
+  paths-ignore:
+    # Test fixtures and binary files: a header would change or break them.
+    - 'tests/data/**'
+    - 'tests/MiniWord.Tests/TestData/**'
+    - '**/*.png'
+    - '**/*.xlsx'
+    - '**/*.xlsm'
+    - '**/*.xls'
+    - '**/*.docx'
+    - '**/*.snk'
+    - '**/*.map'
+    - '**/*.json'
+    # Generated code: the header would be lost when the file is regenerated.
+    - '**/*.Designer.cs'
+    # Third-party code that keeps its own license.
+    - 'samples/MiniExcel.Samples.Blazor/wwwroot/lib/**'
+    # Build, solution and resource files, treated as having no creative content.
+    # This is a PMC judgement that is still to be confirmed with the mentors.
+    - '**/*.csproj'
+    - '**/*.resx'
+    - '**/*.slnx'
+    # Starts with a byte order mark, and git would read the first header line as an attribute line.
+    - '**/.gitattributes'
+    # Licensing files and files whose format does not allow a comment header.
+    - 'LICENSE'
+    - 'NOTICE'
+    - 'DISCLAIMER*'
+    - '.github/ISSUE_TEMPLATE/**'
+    - 'llms.txt'
+    - 'llms-full.txt'
+    # A short informational text file that makes obvious which product it belongs to. The
+    # src-headers FAQ names such files (README and INSTALL are its examples) as files that may go
+    # without a header; this is a PMC judgement.
+    - 'SECURITY.md'
+    # Files wholly derived from MIT-licensed code. Remove an entry when the PMC has decided
+    # how to handle it; DISCLAIMER-WIP lists them as a known issue of the first release.
+    - 'src/MiniExcel.OpenXml/Utils/OpenXmlNumberFormatHelper.cs'
+    - 'src/MiniExcel.OpenXml/Utils/OpenXmlZip.cs'
+    - 'src/MiniExcel.OpenXml/Helpers/XmlHelper.cs'
+  comment: never
+  language:
+    C#:
+      extensions:
+        - ".cs"
+      comment_style_id: DoubleSlash
