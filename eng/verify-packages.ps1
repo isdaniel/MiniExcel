@@ -20,37 +20,103 @@ param(
     [string]$OutputPath = (Join-Path $PSScriptRoot "..\artifacts\packages")
 )
 
-$ErrorActionPreference = "Stop"
-$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$output = (New-Item -ItemType Directory -Force -Path $OutputPath).FullName
+function Remove-StalePackages {
+    param([string]$Directory)
 
-function Invoke-Pack {
+    # Only package files are removed: the directory may have been chosen by the caller.
+    Get-ChildItem $Directory -File |
+        Where-Object { $_.Extension -in ".nupkg", ".snupkg" } |
+        Remove-Item -Force
+}
+
+function Invoke-PackAll {
     param(
-        [string]$ProjectPath,
-        [string]$PackageId
+        [string]$SourceRoot,
+        [string]$Configuration,
+        [string]$Output
     )
 
-    & dotnet pack $ProjectPath `
-        --configuration $Configuration `
-        --output $output `
-        --nologo `
-        --verbosity minimal |
-        Write-Host
+    # Projects that are not packable produce no package, so every project can be packed.
+    $projects = Get-ChildItem $SourceRoot -Recurse -Filter "*.csproj" |
+        Sort-Object FullName
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Failed to pack $ProjectPath"
+    foreach ($project in $projects) {
+        & dotnet pack $project.FullName `
+            --configuration $Configuration `
+            --output $Output `
+            --nologo `
+            --verbosity minimal |
+            Write-Host
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to pack $($project.FullName)"
+        }
+    }
+}
+
+function Get-PackedPackages {
+    param([string]$Directory)
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+    $files = Get-ChildItem $Directory -File -Filter "*.nupkg" |
+        Where-Object { $_.Name -notlike "*.symbols.nupkg" }
+
+    $packages = foreach ($file in $files) {
+        $archive = [System.IO.Compression.ZipFile]::OpenRead($file.FullName)
+        try {
+            $nuspec = $archive.Entries |
+                Where-Object { $_.FullName -notlike "*/*" -and $_.FullName -like "*.nuspec" } |
+                Select-Object -First 1
+
+            if ($null -eq $nuspec) {
+                throw "Package $($file.FullName) does not contain a .nuspec file"
+            }
+
+            $reader = [System.IO.StreamReader]::new($nuspec.Open())
+            try {
+                [xml]$xml = $reader.ReadToEnd()
+            }
+            finally {
+                $reader.Dispose()
+            }
+        }
+        finally {
+            $archive.Dispose()
+        }
+
+        [pscustomobject]@{
+            Id   = $xml.package.metadata.id
+            Path = $file.FullName
+        }
     }
 
-    $package = Get-ChildItem $output -Filter "$PackageId.*.nupkg" |
-        Where-Object { $_.Name -notlike "*.symbols.nupkg" } |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 1
-
-    if ($null -eq $package) {
-        throw "Package $PackageId was not created"
+    if (@($packages).Count -eq 0) {
+        throw "No packages were found in $Directory"
     }
 
-    return $package.FullName
+    return @($packages)
+}
+
+function Get-MissingLicenseFiles {
+    param([string]$PackagePath)
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($PackagePath)
+    try {
+        $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace("\", "/") })
+    }
+    finally {
+        $archive.Dispose()
+    }
+
+    # Only a file at the root of the package counts, and the name is matched exactly.
+    # The result is empty when nothing is missing, so callers wrap the call in @().
+    foreach ($name in "LICENSE", "NOTICE") {
+        if ($entries -cnotcontains $name) {
+            $name
+        }
+    }
 }
 
 function Assert-PackageAssemblies {
@@ -92,38 +158,68 @@ function Assert-PackageAssemblies {
     }
 }
 
-Push-Location $repositoryRoot
-try {
-    $excelPackage = Invoke-Pack `
-        "src\Excel\Apache.Luovell.Excel\Apache.Luovell.Excel.csproj" `
-        "Apache.Luovell.Excel"
-    Assert-PackageAssemblies `
-        $excelPackage `
-        @(
-            "MiniExcel",
-            "MiniExcel.Core",
-            "MiniExcel.Csv",
-            "MiniExcel.OpenXml"
-        )
+# The tests load the functions above by dot-sourcing this file, which must not pack anything.
+if ($MyInvocation.InvocationName -ne ".") {
+    $ErrorActionPreference = "Stop"
+    $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+    $output = (New-Item -ItemType Directory -Force -Path $OutputPath).FullName
+    Remove-StalePackages $output
 
-    $aggregatePackage = Invoke-Pack `
-        "src\Luovell\Luovell.csproj" `
-        "Apache.Luovell"
-    Assert-PackageAssemblies `
-        $aggregatePackage `
-        @(
-            "Luovell",
-            "MiniExcel",
-            "MiniExcel.Core",
-            "MiniExcel.Csv",
-            "MiniExcel.OpenXml",
-            "MiniExcel.OpenXml.FluentMapping",
-            "MiniPdf",
-            "MiniWord"
-        )
-}
-finally {
-    Pop-Location
-}
+    Push-Location $repositoryRoot
+    try {
+        Invoke-PackAll -SourceRoot "src" -Configuration $Configuration -Output $output
+        $packages = Get-PackedPackages $output
 
-Write-Host "Verified package assembly payloads"
+        $failures = @()
+        foreach ($package in $packages) {
+            $missing = @(Get-MissingLicenseFiles $package.Path)
+            if ($missing.Count -gt 0) {
+                $failures += "$($package.Id): missing $($missing -join ', ')"
+            }
+        }
+
+        if ($failures.Count -gt 0) {
+            # One line per package: PowerShell would fold a multi-line exception message into one paragraph.
+            Write-Host "Packages without the required licensing files:"
+            foreach ($failure in $failures) {
+                Write-Host "  $failure"
+            }
+
+            throw "$($failures.Count) package(s) are missing LICENSE or NOTICE"
+        }
+
+        $expectedAssemblies = [ordered]@{
+            "Apache.Luovell.Excel" = @(
+                "MiniExcel",
+                "MiniExcel.Core",
+                "MiniExcel.Csv",
+                "MiniExcel.OpenXml"
+            )
+            "Apache.Luovell"       = @(
+                "Luovell",
+                "MiniExcel",
+                "MiniExcel.Core",
+                "MiniExcel.Csv",
+                "MiniExcel.OpenXml",
+                "MiniExcel.OpenXml.FluentMapping",
+                "MiniPdf",
+                "MiniWord"
+            )
+        }
+
+        foreach ($id in $expectedAssemblies.Keys) {
+            $package = $packages | Where-Object { $_.Id -eq $id }
+            if ($null -eq $package) {
+                throw "Package $id was not created"
+            }
+
+            Assert-PackageAssemblies $package.Path $expectedAssemblies[$id]
+        }
+
+        Write-Host "Verified package assembly payloads"
+        Write-Host "Verified LICENSE and NOTICE in $(@($packages).Count) packages"
+    }
+    finally {
+        Pop-Location
+    }
+}

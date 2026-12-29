@@ -49,5 +49,13 @@ jobs:
       run: dotnet test --no-build --verbosity normal
       env:
           VSTEST_CONNECTION_TIMEOUT: 9000
+    - name: Test packaging checks
+      shell: pwsh
+      run: |
+        $configuration = New-PesterConfiguration
+        $configuration.Run.Path = "eng/tests"
+        $configuration.Run.Exit = $true
+        $configuration.Output.Verbosity = "Detailed"
+        Invoke-Pester -Configuration $configuration
     - name: Verify package contents
       run: pwsh -File eng/verify-packages.ps1
