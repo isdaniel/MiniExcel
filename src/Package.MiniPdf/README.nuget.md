@@ -22,7 +22,7 @@
 MiniPdf has been donated to the Apache Incubator and is now [Apache Luovell (incubating)](https://github.com/apache/luovell).
 
 This compatibility package is not recommended for new projects and may be removed in a future release.
-It contains no implementation assembly and depends on `Apache.Luovell` to preserve existing MiniPdf package references.
+It contains no implementation assembly and depends on `Apache.Luovell.Pdf` to preserve existing MiniPdf package references.
 
 ## Incubation disclaimer
 

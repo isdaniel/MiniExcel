@@ -20,7 +20,8 @@
         <PackageReference Remove="Microsoft.Bcl.AsyncInterfaces" />
         <PackageReference Remove="Microsoft.Bcl.Memory" />
         <PackageReference Remove="Zomp.SyncMethodGenerator" />
-        <PackageReference Include="Apache.Luovell" Version="0.1.1-incubating" />
+        <!-- Becomes the dependency on the module package in the nuspec, so the module package must be published before this one. -->
+        <ProjectReference Include="..\Word\Apache.Luovell.Word\Apache.Luovell.Word.csproj" />
     </ItemGroup>
 
 </Project>

@@ -10,7 +10,6 @@
         <PackageTags>dotnet;documents;office;excel;xlsx;csv;word;docx;pdf;openxml;luovell;</PackageTags>
         <IncludeSymbols>false</IncludeSymbols>
         <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
-        <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddLuovellAssemblies</TargetsForTfmSpecificContentInPackage>
     </PropertyGroup>
 
     <ItemGroup>
@@ -25,23 +24,10 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
+        <ProjectReference Include="..\Excel\Apache.Luovell.Excel\Apache.Luovell.Excel.csproj" />
+        <ProjectReference Include="..\Excel\Apache.Luovell.Excel.FluentMapping\Apache.Luovell.Excel.FluentMapping.csproj" />
+        <ProjectReference Include="..\Word\Apache.Luovell.Word\Apache.Luovell.Word.csproj" />
+        <ProjectReference Include="..\Pdf\Apache.Luovell.Pdf\Apache.Luovell.Pdf.csproj" />
     </ItemGroup>
-
-    <Target Name="AddLuovellAssemblies" DependsOnTargets="ResolveReferences">
-        <PropertyGroup>
-            <LuovellWordTargetFramework>$(TargetFramework)</LuovellWordTargetFramework>
-            <LuovellWordTargetFramework Condition="'$(TargetFramework)' == 'net8.0' OR '$(TargetFramework)' == 'net9.0'">netstandard2.0</LuovellWordTargetFramework>
-        </PropertyGroup>
-        <ItemGroup>
-            <TfmSpecificPackageFile Include="..\MiniExcel\bin\$(Configuration)\$(TargetFramework)\MiniExcel.dll" PackagePath="lib\$(TargetFramework)" />
-            <TfmSpecificPackageFile Include="..\MiniExcel.Core\bin\$(Configuration)\$(TargetFramework)\MiniExcel.Core.dll" PackagePath="lib\$(TargetFramework)" />
-            <TfmSpecificPackageFile Include="..\MiniExcel.Csv\bin\$(Configuration)\$(TargetFramework)\MiniExcel.Csv.dll" PackagePath="lib\$(TargetFramework)" />
-            <TfmSpecificPackageFile Include="..\MiniExcel.OpenXml\bin\$(Configuration)\$(TargetFramework)\MiniExcel.OpenXml.dll" PackagePath="lib\$(TargetFramework)" />
-            <TfmSpecificPackageFile Include="..\MiniExcel.OpenXml.FluentMapping\bin\$(Configuration)\$(TargetFramework)\MiniExcel.OpenXml.FluentMapping.dll" PackagePath="lib\$(TargetFramework)" />
-            <TfmSpecificPackageFile Include="..\MiniWord\bin\$(Configuration)\$(LuovellWordTargetFramework)\MiniWord.dll" PackagePath="lib\$(TargetFramework)" />
-            <TfmSpecificPackageFile Include="..\MiniPdf\bin\$(Configuration)\$(TargetFramework)\MiniPdf.dll" PackagePath="lib\$(TargetFramework)" />
-        </ItemGroup>
-    </Target>
 
 </Project>
