@@ -382,6 +382,41 @@ public class MiniExcelOpenXmlImporterTests(ITestOutputHelper output)
         Assert.Equal(8209.76m, rows[4].Points);
     }
 
+    private sealed class RowWithDuplicateNames
+    {
+        public string? Name { get; set; }
+        [MiniExcelColumnName("Name_____2")] public string? SecondName { get; set; }
+        [MiniExcelColumnName("Name_____3")] public string? ThirdName { get; set; }
+        [MiniExcelColumnName(" Name ")] public string? PaddedName { get; set; }
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task QueryAppliesTrimColumnNamesBeforeSuffixingDuplicates(bool trimColumnNames, bool useAsync)
+    {
+        using var stream = new MemoryStream();
+        var rows = new[]
+        {
+            new { A = "Name", B = " Name ", C = "Name" },
+            new { A = "Ada", B = "Bob", C = "Cara" }
+        };
+        _excelExporter.Export(stream, rows, printHeader: false);
+        stream.Position = 0;
+
+        var config = new OpenXmlConfiguration { TrimColumnNames = trimColumnNames };
+        var row = useAsync
+            ? await _excelImporter.QueryAsync<RowWithDuplicateNames>(stream, configuration: config).SingleAsync()
+            : _excelImporter.Query<RowWithDuplicateNames>(stream, configuration: config).Single();
+
+        Assert.Equal("Ada", row.Name);
+        Assert.Equal(trimColumnNames ? "Bob" : "Cara", row.SecondName);
+        Assert.Equal(trimColumnNames ? "Cara" : null, row.ThirdName);
+        Assert.Equal(trimColumnNames ? null : "Bob", row.PaddedName);
+    }
+
     [Fact]
     public void TimeSpanKeepsWholeSeconds()
     {

@@ -316,14 +316,16 @@ internal static class ColumnMappingsProvider
         
     internal static Dictionary<string, int> GetHeaders(IDictionary<string, object?> item, bool trimNames = false)
     {
-        return DictToNameWithIndex(item)
+        return item.Values
+            .Select((value, index) =>
+            {
+                var name = value?.ToString() ?? "";
+                return new NameIndexPair(index, trimNames ? name.Trim() : name);
+            })
             .GroupBy(x => x.Name)
             .SelectMany(GroupToNameWithIndex)
-            .ToDictionary(kv => trimNames ? kv.Name.Trim() : kv.Name, kv => kv.Index);
-        
-        static IEnumerable<NameIndexPair> DictToNameWithIndex(IDictionary<string, object?> dict)
-            => dict.Values.Select((obj, idx) => new NameIndexPair(idx, obj?.ToString() ?? ""));
-        
+            .ToDictionary(kv => kv.Name, kv => kv.Index);
+
         static IEnumerable<NameIndexPair> GroupToNameWithIndex(IGrouping<string, NameIndexPair> group)
             => group.Select((grp, idx) => new NameIndexPair(grp.Index, idx == 0 ? grp.Name : $"{grp.Name}_____{idx + 1}"));
     }
