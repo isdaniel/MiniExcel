@@ -22,7 +22,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <None Include="..\icon.png" Pack="true" PackagePath="\" />
+        <None Include="..\..\icon.png" Pack="true" PackagePath="\" />
     </ItemGroup>
 
     <ItemGroup>
@@ -30,7 +30,7 @@
         <PackageReference Remove="Microsoft.Bcl.Memory" />
         <PackageReference Remove="Zomp.SyncMethodGenerator" />
         <!-- Becomes the dependency on the module package in the nuspec, so the module package must be published before this one. -->
-        <ProjectReference Include="..\Excel\Apache.Luovell.Excel\Apache.Luovell.Excel.csproj" />
+        <ProjectReference Include="..\..\Excel\Apache.Luovell.Excel\Apache.Luovell.Excel.csproj" />
     </ItemGroup>
 
 </Project>

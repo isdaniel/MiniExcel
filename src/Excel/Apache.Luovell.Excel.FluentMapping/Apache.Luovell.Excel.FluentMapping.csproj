@@ -15,7 +15,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\..\MiniExcel.OpenXml.FluentMapping\MiniExcel.OpenXml.FluentMapping.csproj" PrivateAssets="all" BundleInPackage="true" />
+        <ProjectReference Include="..\MiniExcel.OpenXml.FluentMapping\MiniExcel.OpenXml.FluentMapping.csproj" PrivateAssets="all" BundleInPackage="true" />
         <ProjectReference Include="..\Apache.Luovell.Excel\Apache.Luovell.Excel.csproj" />
     </ItemGroup>
 

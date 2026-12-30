@@ -25,21 +25,21 @@
     <File Path="src\Directory.Build.props" />
     <File Path="src\Directory.Packages.props" />
     <File Path="src\Luovell.ModulePackage.targets" />
-    <Project Path="src\MiniExcel.Core\MiniExcel.Core.csproj" />
-    <Project Path="src\MiniExcel.Csv\MiniExcel.Csv.csproj" />
-    <Project Path="src\MiniExcel.OpenXml/MiniExcel.OpenXml.csproj" />
-    <Project Path="src/MiniExcel.OpenXml.FluentMapping/MiniExcel.OpenXml.FluentMapping.csproj" />
-    <Project Path="src\MiniExcel\MiniExcel.csproj" />
+    <Project Path="src/Excel/MiniExcel.Core/MiniExcel.Core.csproj" />
+    <Project Path="src/Excel/MiniExcel.Csv/MiniExcel.Csv.csproj" />
+    <Project Path="src/Excel/MiniExcel.OpenXml/MiniExcel.OpenXml.csproj" />
+    <Project Path="src/Excel/MiniExcel.OpenXml.FluentMapping/MiniExcel.OpenXml.FluentMapping.csproj" />
+    <Project Path="src/Excel/MiniExcel/MiniExcel.csproj" />
     <Project Path="src\Luovell\Luovell.csproj" />
     <Project Path="src/Excel/Apache.Luovell.Excel/Apache.Luovell.Excel.csproj" />
     <Project Path="src/Excel/Apache.Luovell.Excel.FluentMapping/Apache.Luovell.Excel.FluentMapping.csproj" />
     <Project Path="src/Word/Apache.Luovell.Word/Apache.Luovell.Word.csproj" />
     <Project Path="src/Pdf/Apache.Luovell.Pdf/Apache.Luovell.Pdf.csproj" />
-    <Project Path="src/MiniWord/MiniWord.csproj" />
-    <Project Path="src/MiniPdf/MiniPdf.csproj" />
-    <Project Path="src\Package.MiniExcel\Package.MiniExcel.csproj" />
-    <Project Path="src\Package.MiniWord\Package.MiniWord.csproj" />
-    <Project Path="src\Package.MiniPdf\Package.MiniPdf.csproj" />
+    <Project Path="src/Word/MiniWord/MiniWord.csproj" />
+    <Project Path="src/Pdf/MiniPdf/MiniPdf.csproj" />
+    <Project Path="src/Compat/Package.MiniExcel/Package.MiniExcel.csproj" />
+    <Project Path="src/Compat/Package.MiniWord/Package.MiniWord.csproj" />
+    <Project Path="src/Compat/Package.MiniPdf/Package.MiniPdf.csproj" />
   </Folder>
 
   <Folder Name="/tests/">

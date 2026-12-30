@@ -15,10 +15,10 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\..\MiniExcel\MiniExcel.csproj" PrivateAssets="all" BundleInPackage="true" />
-        <ProjectReference Include="..\..\MiniExcel.Core\MiniExcel.Core.csproj" PrivateAssets="all" BundleInPackage="true" />
-        <ProjectReference Include="..\..\MiniExcel.Csv\MiniExcel.Csv.csproj" PrivateAssets="all" BundleInPackage="true" />
-        <ProjectReference Include="..\..\MiniExcel.OpenXml\MiniExcel.OpenXml.csproj" PrivateAssets="all" BundleInPackage="true" />
+        <ProjectReference Include="..\MiniExcel\MiniExcel.csproj" PrivateAssets="all" BundleInPackage="true" />
+        <ProjectReference Include="..\MiniExcel.Core\MiniExcel.Core.csproj" PrivateAssets="all" BundleInPackage="true" />
+        <ProjectReference Include="..\MiniExcel.Csv\MiniExcel.Csv.csproj" PrivateAssets="all" BundleInPackage="true" />
+        <ProjectReference Include="..\MiniExcel.OpenXml\MiniExcel.OpenXml.csproj" PrivateAssets="all" BundleInPackage="true" />
     </ItemGroup>
 
     <Import Project="$([MSBuild]::GetPathOfFileAbove('Luovell.ModulePackage.targets', '$(MSBuildThisFileDirectory)'))" />

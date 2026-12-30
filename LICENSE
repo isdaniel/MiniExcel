@@ -192,7 +192,7 @@
 --------------------------------------------------------------------------------
 
 This product bundles ExcelNumberFormat, which is available under a "MIT"
-license. The code in src/MiniExcel.OpenXml/Utils/OpenXmlNumberFormatHelper.cs is
+license. The code in src/Excel/MiniExcel.OpenXml/Utils/OpenXmlNumberFormatHelper.cs is
 copied and modified from https://github.com/andersnm/ExcelNumberFormat.
 
 The MIT License (MIT)

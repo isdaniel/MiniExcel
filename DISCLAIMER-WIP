@@ -14,7 +14,7 @@ conditions. What follows is a list of issues the project is currently aware of
  - One source file is wholly derived from MIT-licensed code and does not carry
    the ASF source header. The PMC has not yet decided how it is to be
    treated.
-     src/MiniExcel.OpenXml/Utils/OpenXmlNumberFormatHelper.cs (ExcelNumberFormat)
+     src/Excel/MiniExcel.OpenXml/Utils/OpenXmlNumberFormatHelper.cs (ExcelNumberFormat)
 
  - The license texts of the MIT-licensed code that this repository bundles
    (ExcelDataReader, ClosedXML and the Bootstrap files of the Blazor sample) are
