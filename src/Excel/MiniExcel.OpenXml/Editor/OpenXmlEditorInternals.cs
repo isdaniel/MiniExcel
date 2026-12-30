@@ -138,7 +138,7 @@ public sealed partial class OpenXmlEditorInternals
 
         var workbook = await LoadDocumentAsync(GetRequiredEntry(inputArchive, ExcelFileNames.Workbook), cancellationToken).ConfigureAwait(false);
         var workbookRelationships = await LoadDocumentAsync(GetRequiredEntry(inputArchive, ExcelFileNames.WorkbookRels), cancellationToken).ConfigureAwait(false);
-        var sheets = GetSheets(workbook, workbookRelationships);
+        var sheets = GetSheets(inputArchive, workbook, workbookRelationships);
         var pendingUpdates = ResolveUpdates(sheets);
 
         var stylesEntry = GetRequiredEntry(inputArchive, ExcelFileNames.Styles);
@@ -185,7 +185,7 @@ public sealed partial class OpenXmlEditorInternals
         foreach (var update in _styleUpdates)
         {
             var sheet = string.IsNullOrEmpty(update.SheetName)
-                ? sheets.FirstOrDefault()
+                ? sheets.FirstOrDefault(sheet => !sheet.IsChartSheet)
                 : sheets.FirstOrDefault(sheet => string.Equals(sheet.Name, update.SheetName, StringComparison.OrdinalIgnoreCase));
 
             if (sheet is null)
@@ -196,6 +196,9 @@ public sealed partial class OpenXmlEditorInternals
                 
                 throw new ArgumentException(errorMsg);
             }
+
+            if (sheet.IsChartSheet)
+                throw new InvalidOperationException($"Sheet '{sheet.Name}' is a chart sheet, which has no cells to edit.");
 
             updates[(sheet.Path, update.CellReference)] = new ResolvedStyleUpdate(
                 sheet, update.CellReference, update.Column, update.Row, update.FontColor);
@@ -208,15 +211,20 @@ public sealed partial class OpenXmlEditorInternals
             .ToList();
     }
 
-    private static List<SheetReference> GetSheets(XDocument workbook, XDocument relationships)
+    private static List<SheetReference> GetSheets(ZipArchive archive, XDocument workbook, XDocument relationships)
     {
-        var relationshipTargets = relationships.Descendants()
-            .Where(element => element.Name.LocalName == "Relationship" && 
-                              element.Attribute("Type")?.Value.EndsWith("/worksheet", StringComparison.Ordinal) == true)
-            .ToDictionary(
-                element => element.Attribute("Id")?.Value ?? string.Empty,
-                element => NormalizeWorkbookTarget(element.Attribute("Target")?.Value ?? string.Empty),
-                StringComparer.Ordinal);
+        var relationshipTargets = new Dictionary<string, (string Path, bool IsChartSheet)>(StringComparer.Ordinal);
+        foreach (var relationship in relationships.Descendants().Where(element => element.Name.LocalName == "Relationship"))
+        {
+            var type = relationship.Attribute("Type")?.Value ?? string.Empty;
+            var isChartSheet = type.EndsWith("/chartsheet", StringComparison.Ordinal);
+            if (!isChartSheet && !type.EndsWith("/worksheet", StringComparison.Ordinal))
+                continue;
+
+            var id = relationship.Attribute("Id")?.Value ?? string.Empty;
+            var path = NormalizeWorkbookTarget(relationship.Attribute("Target")?.Value ?? string.Empty);
+            relationshipTargets.Add(id, (path, isChartSheet));
+        }
 
         return workbook.Descendants()
             .Where(element => element.Name.LocalName == "sheet")
@@ -225,10 +233,13 @@ public sealed partial class OpenXmlEditorInternals
                 var relationshipId = element.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "id")?.Value
                     ?? throw new InvalidDataException("A worksheet is missing its relationship id.");
 
-                if (!relationshipTargets.TryGetValue(relationshipId, out var path))
+                if (!relationshipTargets.TryGetValue(relationshipId, out var target))
                     throw new InvalidDataException($"Worksheet relationship '{relationshipId}' does not exist.");
 
-                return new SheetReference(index, element.Attribute("name")?.Value ?? string.Empty, path);
+                if (target.IsChartSheet)
+                    GetRequiredEntry(archive, target.Path);
+
+                return new SheetReference(index, element.Attribute("name")?.Value ?? string.Empty, target.Path, target.IsChartSheet);
             })
             .ToList();
     }
@@ -609,11 +620,12 @@ public sealed partial class OpenXmlEditorInternals
         internal Color FontColor { get; } = fontColor;
     }
 
-    private sealed class SheetReference(int index, string name, string path)
+    private sealed class SheetReference(int index, string name, string path, bool isChartSheet)
     {
         internal int Index { get; } = index;
         internal string Name { get; } = name;
         internal string Path { get; } = path;
+        internal bool IsChartSheet { get; } = isChartSheet;
     }
 
     private sealed class ResolvedStyleUpdate(SheetReference sheet, string cellReference, int column, int row, Color fontColor)

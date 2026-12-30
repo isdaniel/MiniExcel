@@ -36,7 +36,7 @@ public sealed partial class OpenXmlEditingPipeline
     /// </summary>
     /// <param name="cellReference">The cell reference in standard Excel format (e.g., "A1", "B5").</param>
     /// <param name="updateCellCallback">A callback function that receives an <see cref="OpenXmlCellStyle"/> object and applies the desired style changes.</param>
-    /// <param name="sheetName">The name of the worksheet to update. If null or not specified, the first sheet in the workbook is used.</param>
+    /// <param name="sheetName">The name of the worksheet to update. If null or not specified, the first worksheet is used, skipping chart sheets.</param>
     /// <returns>
     /// Returns this <see cref="OpenXmlEditingPipeline"/> instance to enable method chaining.
     /// </returns>
@@ -59,7 +59,7 @@ public sealed partial class OpenXmlEditingPipeline
     /// </summary>
     /// <param name="cellReference">The cell reference in standard Excel format (e.g., "A1", "B5").</param>
     /// <param name="cellStyle">The <see cref="OpenXmlCellStyle"/> object containing the style properties to apply to the cell.</param>
-    /// <param name="sheetName"> The name of the worksheet to update. If null or not specified, the first sheet in the workbook is used.</param>
+    /// <param name="sheetName"> The name of the worksheet to update. If null or not specified, the first worksheet is used, skipping chart sheets.</param>
     /// <returns>
     /// Returns this <see cref="OpenXmlEditingPipeline"/> instance to enable method chaining.
     /// </returns>

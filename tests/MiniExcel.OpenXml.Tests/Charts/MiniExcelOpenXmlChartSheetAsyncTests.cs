@@ -203,6 +203,79 @@ public class MiniExcelOpenXmlChartSheetAsyncTests
         Assert.Equal(6.5, (double)rows[2].Speed);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EditingWorksheetsSkipsAndPreservesTheChartSheetAsync(bool useAsync)
+    {
+        using var stream = await ExportChartFirstAsync("First", "Raw");
+        var editor = MiniExcelV2.Editors.GetOpenXmlEditor()
+            .StartEditingPipeline(stream, leaveOpen: true)
+            .UpdateCellStyle("A1", style => style.FontColor = Color.Blue)
+            .UpdateCellStyle("A1", style => style.FontColor = Color.Red, "Raw");
+
+        if (useAsync)
+            await editor.SaveChangesAsync();
+        else
+            editor.SaveChanges();
+
+        using (var package = new ChartPackage(stream))
+        {
+            Assert.Equal("chartsheet", package.SheetType("Speed Graph"));
+            Assert.Equal("Speed", TitleText(package.ChartOf("Speed Graph")));
+        }
+
+        stream.Position = 0;
+        using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
+        Assert.Equal(Color.Blue.ToArgb(), workbook.Worksheet("First").Cell("A1").Style.Font.FontColor.Color.ToArgb());
+        Assert.Equal(Color.Red.ToArgb(), workbook.Worksheet("Raw").Cell("A1").Style.Font.FontColor.Color.ToArgb());
+    }
+
+    [Fact]
+    public async Task EditingAChartSheetByNameIsRejectedAsync()
+    {
+        using var stream = await ExportAsync(SpeedChart());
+        var editor = MiniExcelV2.Editors.GetOpenXmlEditor()
+            .StartEditingPipeline(stream)
+            .UpdateCellStyle("A1", style => style.FontColor = Color.Red, "Speed Graph");
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => editor.SaveChangesAsync());
+        Assert.Contains("chart sheet", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EditingAWorksheetReportsBrokenChartSheetReferencesAsync(bool deleteTarget)
+    {
+        using var stream = await ExportAsync(SpeedChart());
+        string missingReference;
+        using (var package = Package.Open(stream, FileMode.Open, FileAccess.ReadWrite))
+        {
+            var workbook = package.GetPart(new Uri("/xl/workbook.xml", UriKind.Relative));
+            var relationship = workbook.GetRelationships()
+                .Single(r => r.RelationshipType.EndsWith("/chartsheet", StringComparison.Ordinal));
+            if (deleteTarget)
+            {
+                var target = PackUriHelper.ResolvePartUri(workbook.Uri, relationship.TargetUri);
+                package.DeletePart(target);
+                missingReference = target.ToString().TrimStart('/');
+            }
+            else
+            {
+                workbook.DeleteRelationship(relationship.Id);
+                missingReference = relationship.Id;
+            }
+        }
+
+        var editor = MiniExcelV2.Editors.GetOpenXmlEditor()
+            .StartEditingPipeline(stream)
+            .UpdateCellStyle("A1", style => style.FontColor = Color.Red, "Raw");
+
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => editor.SaveChangesAsync());
+        Assert.Contains(missingReference, exception.Message);
+    }
+
     [Fact]
     public async Task InsertingASheetKeepsTheChartSheetAsync()
     {
