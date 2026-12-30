@@ -15,7 +15,7 @@
 		<Description>.NET Word(docx) exporting template engine without COM+ and interop (support Linux and Mac)
 		</Description>
 		<Authors>The Apache Software Foundation</Authors>
-		<!-- Not packed. The id differs from the one of the compatibility package src/Package.MiniWord, which references this module through Apache.Luovell.Word: NuGet restore rejects two projects with the same id. -->
+		<!-- Not packed. The id differs from the one of the compatibility package src/Compat/Package.MiniWord, which references this module through Apache.Luovell.Word: NuGet restore rejects two projects with the same id. -->
 		<PackageId>MiniWord.Implementation</PackageId>
 		<Copyright>Copyright 2021-2026 The Apache Software Foundation</Copyright>
 		<NeutralLanguage>en</NeutralLanguage>

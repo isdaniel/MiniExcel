@@ -17,7 +17,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <ProjectReference Include="../../src/MiniWord/MiniWord.csproj" />
+    <ProjectReference Include="../../src/Word/MiniWord/MiniWord.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="TestData\docx\**\*">

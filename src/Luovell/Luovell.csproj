@@ -17,10 +17,10 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\MiniExcel\MiniExcel.csproj" PrivateAssets="all" />
-        <ProjectReference Include="..\MiniExcel.OpenXml.FluentMapping\MiniExcel.OpenXml.FluentMapping.csproj" PrivateAssets="all" />
-        <ProjectReference Include="..\MiniWord\MiniWord.csproj" PrivateAssets="all" />
-        <ProjectReference Include="..\MiniPdf\MiniPdf.csproj" PrivateAssets="all" />
+        <ProjectReference Include="..\Excel\MiniExcel\MiniExcel.csproj" PrivateAssets="all" />
+        <ProjectReference Include="..\Excel\MiniExcel.OpenXml.FluentMapping\MiniExcel.OpenXml.FluentMapping.csproj" PrivateAssets="all" />
+        <ProjectReference Include="..\Word\MiniWord\MiniWord.csproj" PrivateAssets="all" />
+        <ProjectReference Include="..\Pdf\MiniPdf\MiniPdf.csproj" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>

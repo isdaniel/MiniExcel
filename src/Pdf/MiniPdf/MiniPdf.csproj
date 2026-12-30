@@ -9,7 +9,7 @@
     <IsPackable>false</IsPackable>
 
     <!-- NuGet Package Metadata -->
-    <!-- Not packed. The id differs from the one of the compatibility package src/Package.MiniPdf, which references this module through Apache.Luovell.Pdf: NuGet restore rejects two projects with the same id. -->
+    <!-- Not packed. The id differs from the one of the compatibility package src/Compat/Package.MiniPdf, which references this module through Apache.Luovell.Pdf: NuGet restore rejects two projects with the same id. -->
     <PackageId>MiniPdf.Implementation</PackageId>
     <Version>0.1.0</Version>
     <PackageVersion>0.1.0</PackageVersion>

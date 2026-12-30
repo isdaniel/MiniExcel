@@ -62,7 +62,7 @@ header:
     - 'SECURITY.md'
     # A file wholly derived from MIT-licensed code. Remove the entry when the PMC has decided
     # how to handle it; DISCLAIMER-WIP lists it as a known issue of the first release.
-    - 'src/MiniExcel.OpenXml/Utils/OpenXmlNumberFormatHelper.cs'
+    - 'src/Excel/MiniExcel.OpenXml/Utils/OpenXmlNumberFormatHelper.cs'
   comment: never
   language:
     C#:

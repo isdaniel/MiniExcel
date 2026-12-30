@@ -17,7 +17,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-#:project ../../src/MiniExcel/MiniExcel.csproj
+#:project ../../src/Excel/MiniExcel/MiniExcel.csproj
 
 using Apache.Luovell;
 using Apache.Luovell.OpenXml;

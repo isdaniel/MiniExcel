@@ -10,16 +10,16 @@
 
     <ItemGroup>
       <Reference Include="MiniExcel">
-        <HintPath>..\..\src\MiniExcel\bin\Release\net10.0\MiniExcel.dll</HintPath>
+        <HintPath>..\..\src\Excel\MiniExcel\bin\Release\net10.0\MiniExcel.dll</HintPath>
       </Reference>
       <Reference Include="MiniExcel.Core">
-        <HintPath>..\..\src\MiniExcel\bin\Release\net10.0\MiniExcel.Core.dll</HintPath>
+        <HintPath>..\..\src\Excel\MiniExcel\bin\Release\net10.0\MiniExcel.Core.dll</HintPath>
       </Reference>
       <Reference Include="MiniExcel.OpenXml">
-        <HintPath>..\..\src\MiniExcel\bin\Release\net10.0\MiniExcel.OpenXml.dll</HintPath>
+        <HintPath>..\..\src\Excel\MiniExcel\bin\Release\net10.0\MiniExcel.OpenXml.dll</HintPath>
       </Reference>
       <Reference Include="MiniExcel.Csv">
-        <HintPath>..\..\src\MiniExcel\bin\Release\net10.0\MiniExcel.Csv.dll</HintPath>
+        <HintPath>..\..\src\Excel\MiniExcel\bin\Release\net10.0\MiniExcel.Csv.dll</HintPath>
       </Reference>
     </ItemGroup>
     
