@@ -75,6 +75,35 @@ public class CsvDataReaderTests
     }
 
     [Fact]
+    public void GetDataReader_WithOnlyHeaderRow_ReturnsSchemaWithoutRows()
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("Id,Name\r\n"));
+        using var reader = _csvImporter.GetDataReader(stream, hasHeaderRow: true);
+
+        Assert.Equal(2, reader.FieldCount);
+        Assert.Equal("Id", reader.GetName(0));
+        Assert.Equal("Name", reader.GetName(1));
+        Assert.Equal(1, reader.GetOrdinal("Name"));
+        using var schema = reader.GetSchemaTable();
+        Assert.Equal(2, schema.Rows.Count);
+        Assert.Equal("Id", schema.Rows[0]["ColumnName"]);
+        Assert.Equal("Name", schema.Rows[1]["ColumnName"]);
+        Assert.False(reader.Read());
+    }
+
+    [Fact]
+    public void GetDataReader_WithEmptyStream_ReturnsNoColumnsOrRows()
+    {
+        using var stream = new MemoryStream();
+        using var reader = _csvImporter.GetDataReader(stream, hasHeaderRow: true);
+
+        Assert.Equal(0, reader.FieldCount);
+        using var schema = reader.GetSchemaTable();
+        Assert.Empty(schema.Rows);
+        Assert.False(reader.Read());
+    }
+
+    [Fact]
     public void GetDataReader_WithoutHeaderRow_ReturnsDataWithoutHeaders()
     {
         var path = PathHelper.GetFile("csv/TestDataReaderNoHeader.csv");

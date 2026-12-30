@@ -26,6 +26,12 @@ public sealed class CsvDataReader : MiniExcelDataReaderBase
     {
     }
     
+    private void InitializeColumns(IDictionary<string, object?> row)
+    {
+        Columns = row.Keys.ToList();
+        FieldCount = Columns.Count;
+    }
+
     internal static CsvDataReader Create(Stream stream, bool hasHeaderRow = false, CsvConfiguration? configuration = null, bool leaveOpen = false)
     {
         CsvReader? reader = null;
@@ -37,13 +43,13 @@ public sealed class CsvDataReader : MiniExcelDataReaderBase
             reader = new CsvReader(stream, configuration, leaveOpen);
             dataReader = new CsvDataReader(reader, hasHeaderRow, isAsyncSource: false, configuration)
             {
-                Source = reader.Query(hasHeaderRow, null, "A1").GetEnumerator(),
+                Source = reader.QueryCore(hasHeaderRow, "A1", includeHeaderRow: true).GetEnumerator()
             };
 
-            if (dataReader.Source!.MoveNext())
+            if (dataReader.Source.MoveNext())
             {
-                dataReader.Columns = dataReader.Source.Current?.Keys.ToList() ?? [];
-                dataReader.FieldCount = dataReader.Columns.Count;
+                dataReader.InitializeColumns(dataReader.Source.Current);
+                dataReader.IsEmpty = hasHeaderRow && !dataReader.Source.MoveNext();
             }
             else
             {
@@ -78,13 +84,13 @@ public sealed class CsvDataReader : MiniExcelDataReaderBase
             reader = new CsvReader(stream, configuration, leaveOpen);
             dataReader = new CsvDataReader(reader, hasHeaderRow, isAsyncSource: true, configuration)
             {
-                AsyncSource = reader.QueryAsync(hasHeaderRow, null, "A1", cancellationToken).GetAsyncEnumerator(cancellationToken)
+                AsyncSource = reader.QueryCoreAsync(hasHeaderRow, "A1", includeHeaderRow: true, cancellationToken).GetAsyncEnumerator(cancellationToken)
             };
 
             if (await dataReader.AsyncSource.MoveNextAsync().ConfigureAwait(false))
             {
-                dataReader.Columns = dataReader.AsyncSource.Current?.Keys.ToList() ?? [];
-                dataReader.FieldCount = dataReader.Columns.Count;
+                dataReader.InitializeColumns(dataReader.AsyncSource.Current);
+                dataReader.IsEmpty = hasHeaderRow && !await dataReader.AsyncSource.MoveNextAsync().ConfigureAwait(false);
             }
             else
             {
