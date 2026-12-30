@@ -282,7 +282,9 @@ public static partial class MiniExcelMapper
                 {
                     "1" => true,
                     "0" => false,
-                    _ => bool.TryParse(vs, out var parsed) ? parsed : null
+                    _ when bool.TryParse(vs, out var parsed) => parsed,
+                    _ when map.Nullable => null,
+                    _ => throw new InvalidCastException()
                 };
             }
             
