@@ -145,7 +145,7 @@ public class ImageHelperTests
     public void GetImageSize_ReturnsNullForBigEndianTiffWithHugeIfdOffset()
     {
         // Big-endian header path (detected from the 'MM' signature) with an int.MaxValue offset.
-        byte[] tiff = [(byte)'M', (byte)'M', 0x2A, 0x00, 0x7F, 0xFF, 0xFF, 0xFF];
+        byte[] tiff = [(byte)'M', (byte)'M', 0x00, 0x2A, 0x7F, 0xFF, 0xFF, 0xFF];
 
         Assert.Null(ImageHelper.GetImageSize(tiff));
     }
