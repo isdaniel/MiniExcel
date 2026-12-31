@@ -399,7 +399,7 @@ internal partial class OpenXmlTemplate
 
         // for grouped cells
         bool groupingStarted = false;
-        bool hasEverGroupStarted = false;
+        int groupStartCount = 0; // the @group rows left out so far
         int groupStartRowIndex = 0;
         IList<object>? cellIEnumerableValues = null;
         bool isCellIEnumerableValuesSet = false;
@@ -437,7 +437,7 @@ internal partial class OpenXmlTemplate
             if (specialCellType == SpecialCellType.Group)
             {
                 groupingStarted = true;
-                hasEverGroupStarted = true;
+                groupStartCount++;
                 groupStartRowIndex = rowNo;
                 isFirstRound = true;
                 prevHeader = "";
@@ -445,7 +445,12 @@ internal partial class OpenXmlTemplate
             }
             else if (specialCellType == SpecialCellType.Endgroup)
             {
-                if (cellIEnumerableValuesIndex >= cellIEnumerableValues?.Count - 1)
+                // Without an open group there is nothing to repeat or to close: the marker row is only left out
+                if (!groupingStarted)
+                    continue;
+
+                // The rows are only repeated while the group has an item left. A group without rows has no items at all.
+                if (cellIEnumerableValues is null || cellIEnumerableValuesIndex >= cellIEnumerableValues.Count - 1)
                 {
                     groupingStarted = false;
                     groupStartRowIndex = 0;
@@ -476,8 +481,9 @@ internal partial class OpenXmlTemplate
                 isCellIEnumerableValuesSet = true;
             }
 
-            var groupingRowDiff = hasEverGroupStarted
-                ? cellIEnumerableValuesIndex * groupRowCount - headerDiff - 1 : 0;
+            // headerDiff counts the @endgroup rows and the headers left out, so the @group rows are subtracted on their own
+            var groupingRowDiff = groupStartCount > 0
+                ? cellIEnumerableValuesIndex * groupRowCount - headerDiff - groupStartCount : 0;
 
             if (groupingStarted)
             {
