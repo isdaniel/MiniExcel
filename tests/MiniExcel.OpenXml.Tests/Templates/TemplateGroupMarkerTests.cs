@@ -48,6 +48,10 @@ public class TemplateGroupMarkerTests
         // It must not take an item away from a group that follows it
         Assert.Equal(["A2=Jack", "A3=Mike"], sheets["EndGroupBeforeGroup"]);
 
+        // The markers of a group without rows leave no gap before or after the rows of another group
+        Assert.Equal(["A1=Jack", "A2=Mike", "A3=End"], sheets["EmptyGroupBeforeGroup"]);
+        Assert.Equal(["A1=Jack", "A2=Mike", "A3=End"], sheets["EmptyGroupAfterGroup"]);
+
         // An @endgroup without a @group is left out, and the rows after it stay where they are
         Assert.Equal(["A2=Start", "A3=End"], sheets["EndGroupOnFirstRow"]);
         Assert.Equal(["A1=Start", "A2=Middle", "A4=End"], sheets["RowAfterEndGroup"]);
