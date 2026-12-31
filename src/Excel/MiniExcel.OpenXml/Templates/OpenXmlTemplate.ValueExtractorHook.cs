@@ -70,6 +70,7 @@ internal partial class OpenXmlTemplate
                 type == typeof(byte[]) ||
                 Nullable.GetUnderlyingType(type) != null)
             {
+                nullKeys.Remove(key);
                 replacements[key] = GetFormattedValueWithImages(propInfo, value, type);
                 return;
             }
@@ -96,6 +97,7 @@ internal partial class OpenXmlTemplate
                     return;
                 }
 
+                nullKeys.Remove(key);
                 replacements[key] = GetFormattedValueWithImages(propInfo, value, type);
 
                 // 5. Object property recursion: Get public instance properties filtering out indexers and write-only properties.

@@ -889,11 +889,13 @@ internal partial class OpenXmlTemplate
                         cellValue = propInfo.GetValue(item);
                     }
 
-                    if (cellValue is null or DBNull)
-                        nullKeys.Add(key);
-
                     if (cellValue is null)
+                    {
+                        // A skipped null entry must not hide a value already flattened under the same key.
+                        if (!replacements.ContainsKey(key))
+                            nullKeys.Add(key);
                         continue;
+                    }
 
                     var type = isDictOrTable
                         ? prop.Value.UnderlyingMemberType
@@ -907,6 +909,7 @@ internal partial class OpenXmlTemplate
 
                     var replacementValue = GetFormattedValueWithImages(propInfo, cellValue, type);
                     
+                    nullKeys.Remove(key);
                     replacements[key] = replacementValue;
                     if (cellValue is not byte[] && !isDictionaryBoolean)
                         FlattenAndFormatValues(replacements, nullKeys, key, cellValue, _configuration.RecursivePropertiesMaxDepth, propInfo);

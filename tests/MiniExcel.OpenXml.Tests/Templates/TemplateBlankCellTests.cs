@@ -1,14 +1,30 @@
+// Licensed to the Apache Software Foundation (ASF) under one
+// or more contributor license agreements.  See the NOTICE file
+// distributed with this work for additional information
+// regarding copyright ownership.  The ASF licenses this file
+// to you under the Apache License, Version 2.0 (the
+// "License"); you may not use this file except in compliance
+// with the License.  You may obtain a copy of the License at
+//
+//   http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
 using System.Xml.Linq;
 using ClosedXML.Excel;
-using MiniExcelLib.OpenXml.Tests.Utils;
 
-namespace MiniExcelLib.OpenXml.Tests.Templates;
+namespace Apache.Luovell.OpenXml.Tests.Templates;
 
 // https://github.com/apache/luovell/issues/1124
 public class TemplateBlankCellTests
 {
     private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    private readonly OpenXmlTemplater _templater = MiniExcelV2.Templaters.GetOpenXmlTemplater();
+    private readonly OpenXmlTemplater _templater = new();
 
     [Fact]
     public void NullScalarsLeaveStyledCellsBlank()
@@ -131,6 +147,32 @@ public class TemplateBlankCellTests
         Assert.Equal("", sheet.Cell("E4").GetText());
     }
 
+    [Theory]
+    [InlineData(false, null, "IT", "IT")]
+    [InlineData(true, null, "IT", null)]
+    [InlineData(true, "HR", null, "HR")]
+    [InlineData(false, "HR", null, "HR")]
+    [InlineData(false, null, "", "")]
+    public void DottedKeysAndNestedPropertiesAgreeInWholeAndInlineCells(
+        bool dottedKeyFirst, string? nestedName, string? dottedName, string? expected)
+    {
+        var person = new { Name = nestedName };
+        var item = dottedKeyFirst
+            ? new Dictionary<string, object?> { ["Person.Name"] = dottedName, ["Person"] = person }
+            : new Dictionary<string, object?> { ["Person"] = person, ["Person.Name"] = dottedName };
+        using var template = CreateTemplate("{{items.Person.Name}}", "Name: {{items.Person.Name}}");
+        using var filled = new MemoryStream();
+        _templater.FillTemplate(filled, template, new { items = new[] { item } });
+
+        using var workbook = new XLWorkbook(filled);
+        var sheet = workbook.Worksheet(1);
+        Assert.Equal($"Name: {expected}", sheet.Cell("E2").GetText());
+        if (expected is null)
+            AssertStyledBlanks(filled, workbook, "E1");
+        else
+            Assert.Equal(expected, sheet.Cell("E1").GetText());
+    }
+
     private static MemoryStream CreateTemplate(params string[] values)
     {
         var template = new MemoryStream();
@@ -149,7 +191,9 @@ public class TemplateBlankCellTests
 
     private static void AssertStyledBlanks(Stream filled, XLWorkbook workbook, params string[] references)
     {
-        var cells = XDocument.Parse(SheetMarkupAssert.ReadSheetXml(filled)).Descendants(Main + "c")
+        using var archive = new ZipArchive(filled, ZipArchiveMode.Read, leaveOpen: true);
+        using var sheetXml = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var cells = XDocument.Load(sheetXml).Descendants(Main + "c")
             .ToDictionary(cell => (string)cell.Attribute("r")!);
         foreach (var reference in references)
         {
