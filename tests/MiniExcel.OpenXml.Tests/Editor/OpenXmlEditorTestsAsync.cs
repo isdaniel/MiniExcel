@@ -23,6 +23,56 @@ namespace Apache.Luovell.OpenXml.Tests.Editor;
 
 public class OpenXmlEditorTestsAsync
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveWithoutEditsCopiesWorkbookToOutputPath(bool overwriteLargerFile)
+    {
+        using var source = AutoDeletingPath.Create();
+        using var output = AutoDeletingPath.Create();
+        CreateWorkbook(source.FilePath);
+        var original = File.ReadAllBytes(source.FilePath);
+        if (overwriteLargerFile)
+            File.WriteAllBytes(output.FilePath, new byte[original.Length + 1]);
+
+        await MiniExcelV2.Editors.GetOpenXmlEditor()
+            .StartEditingPipeline(source.FilePath)
+            .SaveChangesAsync(output.FilePath);
+
+        Assert.Equal(original, File.ReadAllBytes(output.FilePath));
+        Assert.Equal(original, File.ReadAllBytes(source.FilePath));
+    }
+
+    [Fact]
+    public async Task SaveWithoutEditsToSamePathLeavesWorkbookIntact()
+    {
+        using var path = AutoDeletingPath.Create();
+        CreateWorkbook(path.FilePath);
+        var original = File.ReadAllBytes(path.FilePath);
+
+        await MiniExcelV2.Editors.GetOpenXmlEditor()
+            .StartEditingPipeline(path.FilePath)
+            .SaveChangesAsync(path.FilePath);
+
+        Assert.Equal(original, File.ReadAllBytes(path.FilePath));
+    }
+
+    [Fact]
+    public async Task SaveWithoutEditsToAnotherStreamOnTheSameFileSkipsCopy()
+    {
+        using var path = AutoDeletingPath.Create();
+        CreateWorkbook(path.FilePath);
+        using var source = File.Open(path.FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        using var output = File.Open(path.FilePath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+
+        await MiniExcelV2.Editors.GetOpenXmlEditor()
+            .StartEditingPipeline(source, leaveOpen: true)
+            .SaveChangesAsync(output);
+
+        Assert.Equal(0, source.Position);
+        Assert.Equal(0, output.Position);
+    }
+
     [Fact]
     public async Task SaveAppliesUpdatesInCellOrderAndPreservesExistingStyle()
     {

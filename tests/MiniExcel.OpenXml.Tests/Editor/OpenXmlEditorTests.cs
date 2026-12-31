@@ -24,6 +24,45 @@ namespace Apache.Luovell.OpenXml.Tests.Editor;
 public class OpenXmlEditorTests
 {
     [Fact]
+    public void SaveWithoutEditsCopiesWholeWorkbookToOutputStream()
+    {
+        using var path = AutoDeletingPath.Create();
+        CreateWorkbook(path.FilePath);
+        var original = File.ReadAllBytes(path.FilePath);
+        using var source = new MemoryStream(original);
+        source.Position = source.Length;
+        using var output = new MemoryStream();
+
+        MiniExcelV2.Editors.GetOpenXmlEditor()
+            .StartEditingPipeline(source)
+            .SaveChanges(output);
+
+        Assert.Equal(original, output.ToArray());
+        Assert.True(output.CanWrite);
+        Assert.False(source.CanRead);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SaveWithoutEditsInPlacePreservesStreamPosition(bool passSourceAsOutput)
+    {
+        using var path = AutoDeletingPath.Create();
+        CreateWorkbook(path.FilePath);
+        using var source = new MemoryStream(File.ReadAllBytes(path.FilePath)) { Position = 1 };
+        var original = source.ToArray();
+        var pipeline = MiniExcelV2.Editors.GetOpenXmlEditor().StartEditingPipeline(source, leaveOpen: true);
+
+        if (passSourceAsOutput)
+            pipeline.SaveChanges(source);
+        else
+            pipeline.SaveChanges();
+
+        Assert.Equal(1, source.Position);
+        Assert.Equal(original, source.ToArray());
+    }
+
+    [Fact]
     public void SaveAppliesUpdatesInCellOrderAndPreservesExistingStyle()
     {
         using var path = AutoDeletingPath.Create();

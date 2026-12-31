@@ -54,6 +54,15 @@ public sealed partial class OpenXmlEditorInternals
         _styleUpdates.Add(new CellStyleUpdate(normalizedReference, column, row, sheetName, fontColor));
     }
 
+    internal bool IsUnchangedSourceFile(string outputPath)
+    {
+        if (_styleUpdates.Count != 0 || _stream is not FileStream source)
+            return false;
+
+        var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return string.Equals(source.Name, Path.GetFullPath(outputPath), comparison);
+    }
+
     /// <summary>Applies all queued updates to the workbook and saves it to an output stream.</summary>
     [CreateSyncVersion]
     public async Task SaveAsync(Stream outputStream, CancellationToken cancellationToken = default)
@@ -61,10 +70,21 @@ public sealed partial class OpenXmlEditorInternals
         try
         {
             if (_styleUpdates.Count == 0)
-                return;
+            {
+                if (ReferenceEquals(_stream, outputStream) ||
+                    outputStream is FileStream file && IsUnchangedSourceFile(file.Name))
+                    return;
 
-            _stream.Seek(0, SeekOrigin.Begin);
-            await ApplyUpdatesAsync(_stream, outputStream, cancellationToken).ConfigureAwait(false);
+                _stream.Seek(0, SeekOrigin.Begin);
+                await _stream.CopyToAsync(outputStream, 81920, cancellationToken).ConfigureAwait(false);
+                if (outputStream.CanSeek && outputStream.Position < outputStream.Length)
+                    outputStream.SetLength(outputStream.Position);
+            }
+            else
+            {
+                await ApplyUpdatesAsync(_stream, outputStream, cancellationToken).ConfigureAwait(false);
+            }
+
             await outputStream.FlushAsync(cancellationToken).ConfigureAwait(false);
 
             _styleUpdates.Clear();

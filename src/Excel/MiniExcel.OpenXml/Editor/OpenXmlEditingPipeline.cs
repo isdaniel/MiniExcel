@@ -98,6 +98,12 @@ public sealed partial class OpenXmlEditingPipeline
     [CreateSyncVersion]
     public async Task SaveChangesAsync(string outputPath, CancellationToken cancellationToken = default)
     {
+        if (_internals.IsUnchangedSourceFile(outputPath))
+        {
+            await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var stream = File.OpenWrite(outputPath);
         await using var disposableStream = stream.ConfigureAwait(false);
 
