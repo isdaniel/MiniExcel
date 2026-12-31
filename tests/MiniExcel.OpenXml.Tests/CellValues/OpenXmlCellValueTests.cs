@@ -16,6 +16,7 @@
 // under the License.
 
 using System.Drawing;
+using System.Xml.Linq;
 using ClosedXML.Excel;
 using Apache.Luovell.OpenXml.Models;
 
@@ -24,6 +25,24 @@ namespace Apache.Luovell.OpenXml.Tests.CellValues;
 public class OpenXmlCellValueTests
 {
     private readonly OpenXmlExporter _exporter = MiniExcelV2.Exporters.GetOpenXmlExporter();
+
+    [Fact]
+    public void CellNumberFormatWritesAnInvariantNumericValue()
+    {
+        var rows = new[] { new { Amount = new OpenXmlCellValue(0.25) { NumberFormat = "0.0%" } } };
+        var configuration = new OpenXmlConfiguration { Culture = CultureInfo.GetCultureInfo("de-DE") };
+        using var stream = new MemoryStream();
+        _exporter.Export(stream, rows, configuration: configuration);
+
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var worksheet = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var sheet = XElement.Load(worksheet);
+        var ns = sheet.Name.Namespace;
+        var cell = Assert.Single(sheet.Descendants(ns + "c"), c => (string?)c.Attribute("r") == "A2");
+
+        Assert.Equal("n", (string?)cell.Attribute("t"));
+        Assert.Equal("0.25", cell.Element(ns + "v")?.Value);
+    }
 
     [Fact]
     public void FormulaFontColorAndNumberFormatAreWritten()

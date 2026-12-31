@@ -586,9 +586,13 @@ internal sealed partial class OpenXmlWriter : IMiniExcelWriter
 
         // The cell's number format replaces the column's, so the value is converted without the column mapping.
         // The declared type of the column says nothing about a wrapped value, so its runtime type is used.
-        var (styleIndex, dataType, cellValue) = valueIsNull
-            ? (DefaultCellStyleIndex, null, null)
-            : GetCellValue(rowIndex, cellIndex, value!, numberFormat is null ? columnMapping : null, false, useRuntimeType: true);
+        var (styleIndex, dataType, cellValue) = value switch
+        {
+            _ when valueIsNull => (DefaultCellStyleIndex, null, null),
+            not null and not Enum when numberFormat is not null && TypeHelper.IsNumericType(value.GetType())
+                => (DefaultCellStyleIndex, ExcelDataTypes.Numeric, Convert.ToString(value, CultureInfo.InvariantCulture)),
+            _ => GetCellValue(rowIndex, cellIndex, value!, numberFormat is null ? columnMapping : null, false, useRuntimeType: true)
+        };
 
         if (numberFormat is not null || cell.Style.FontColor is not null)
         {

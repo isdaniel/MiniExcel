@@ -82,6 +82,26 @@ public class OpenXmlCellValueAsyncTests
         Assert.NotEqual(Color.Red.ToArgb(), sheet.Cell("A4").Style.Font.FontColor.Color.ToArgb());
     }
 
+    [Theory]
+    [InlineData(StringStorageMode.Inline)]
+    [InlineData(StringStorageMode.Shared)]
+    public async Task CellNumberFormatKeepsTheCachedResultNumericAsync(StringStorageMode stringStorageMode)
+    {
+        var rows = new[]
+        {
+            new { Amount = new OpenXmlCellValue(0.25m) { Formula = "1/4", NumberFormat = "0.0%" } },
+            new { Amount = new OpenXmlCellValue(0.25m) }
+        };
+        var configuration = new OpenXmlConfiguration { Culture = CultureInfo.GetCultureInfo("de-DE"), StringStorageMode = stringStorageMode };
+
+        using var workbook = await ExportAsync(rows, configuration);
+        var sheet = workbook.Worksheet(1);
+
+        Assert.Equal(0.25, sheet.Cell("A2").CachedValue.GetNumber());
+        Assert.Equal("0.0%", sheet.Cell("A2").Style.NumberFormat.Format);
+        Assert.Equal("0,25", sheet.Cell("A3").GetText());
+    }
+
     [Fact]
     public async Task FontColorKeepsTheColumnFormatAsync()
     {
