@@ -445,7 +445,12 @@ internal partial class OpenXmlTemplate
             }
             else if (specialCellType == SpecialCellType.Endgroup)
             {
-                if (cellIEnumerableValuesIndex >= cellIEnumerableValues?.Count - 1)
+                // Without an open group there is nothing to repeat or to close: the marker row is only left out
+                if (!groupingStarted)
+                    continue;
+
+                // The rows are only repeated while the group has an item left. A group without rows has no items at all.
+                if (cellIEnumerableValues is null || cellIEnumerableValuesIndex >= cellIEnumerableValues.Count - 1)
                 {
                     groupingStarted = false;
                     groupStartRowIndex = 0;
