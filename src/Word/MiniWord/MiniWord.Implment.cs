@@ -1129,14 +1129,15 @@ namespace Apache.Luovell
                 throw new InvalidDataException("The picture does not contain any data");
             }
 
+            picture.GetExtent(data, out var cx, out var cy);
             var relationshipId = package.AddImage(part, picture, data);
             if (picture.WrappingType == MiniWordPictureWrappingType.Anchor)
             {
-                AddPictureAnchor(package, part, run, relationshipId, picture);
+                AddPictureAnchor(package, part, run, relationshipId, picture, cx, cy);
             }
             else
             {
-                AddPictureInline(package, part, run, relationshipId, picture);
+                AddPictureInline(package, part, run, relationshipId, picture, cx, cy);
             }
         }
 
@@ -1145,7 +1146,9 @@ namespace Apache.Luovell
             MiniWordPart part,
             XElement run,
             string relationshipId,
-            MiniWordPicture picture)
+            MiniWordPicture picture,
+            long cx,
+            long cy)
         {
             run.Add(new XElement(
                 part.WordNamespace + "drawing",
@@ -1157,8 +1160,8 @@ namespace Apache.Luovell
                     new XAttribute("distR", "0"),
                     new XElement(
                         part.DrawingNamespace + "extent",
-                        new XAttribute("cx", picture.Cx),
-                        new XAttribute("cy", picture.Cy)),
+                        new XAttribute("cx", cx),
+                        new XAttribute("cy", cy)),
                     new XElement(
                         part.DrawingNamespace + "effectExtent",
                         new XAttribute("l", "0"),
@@ -1171,7 +1174,7 @@ namespace Apache.Luovell
                         new XElement(
                             part.DrawingMainNamespace + "graphicFrameLocks",
                             new XAttribute("noChangeAspect", "1"))),
-                    CreateGraphic(part, relationshipId, picture))));
+                    CreateGraphic(part, relationshipId, picture, cx, cy))));
         }
 
         private static void AddPictureAnchor(
@@ -1179,7 +1182,9 @@ namespace Apache.Luovell
             MiniWordPart part,
             XElement run,
             string relationshipId,
-            MiniWordPicture picture)
+            MiniWordPicture picture,
+            long cx,
+            long cy)
         {
             run.Add(new XElement(
                 part.WordNamespace + "drawing",
@@ -1213,8 +1218,8 @@ namespace Apache.Luovell
                             picture.VerticalPositionOffset * 9525)),
                     new XElement(
                         part.DrawingNamespace + "extent",
-                        new XAttribute("cx", picture.Cx),
-                        new XAttribute("cy", picture.Cy)),
+                        new XAttribute("cx", cx),
+                        new XAttribute("cy", cy)),
                     new XElement(
                         part.DrawingNamespace + "effectExtent",
                         new XAttribute("l", "0"),
@@ -1224,7 +1229,7 @@ namespace Apache.Luovell
                     new XElement(part.DrawingNamespace + "wrapNone"),
                     CreateDrawingProperties(package, part, picture),
                     new XElement(part.DrawingNamespace + "cNvGraphicFramePr"),
-                    CreateGraphic(part, relationshipId, picture))));
+                    CreateGraphic(part, relationshipId, picture, cx, cy))));
         }
 
         private static XElement CreateDrawingProperties(
@@ -1241,7 +1246,9 @@ namespace Apache.Luovell
         private static XElement CreateGraphic(
             MiniWordPart part,
             string relationshipId,
-            MiniWordPicture picture)
+            MiniWordPicture picture,
+            long cx,
+            long cy)
         {
             return new XElement(
                 part.DrawingMainNamespace + "graphic",
@@ -1283,8 +1290,8 @@ namespace Apache.Luovell
                                     new XAttribute("y", "0")),
                                 new XElement(
                                     part.DrawingMainNamespace + "ext",
-                                    new XAttribute("cx", picture.Cx),
-                                    new XAttribute("cy", picture.Cy))),
+                                    new XAttribute("cx", cx),
+                                    new XAttribute("cy", cy))),
                             new XElement(
                                 part.DrawingMainNamespace + "prstGeom",
                                 new XAttribute("prst", "rect"),

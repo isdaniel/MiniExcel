@@ -17,6 +17,7 @@
 
 using System;
 using Apache.Luovell.Common.Enums;
+using Apache.Luovell.Core.Helpers;
 using Apache.Luovell.Extensions;
 
 namespace Apache.Luovell
@@ -29,14 +30,14 @@ namespace Apache.Luovell
 
     public class MiniWordPicture
     {
-        public MiniWordPicture(string path, long width = 400, long height = 400)
+        public MiniWordPicture(string path, long width = 0, long height = 0)
         {
             Path = path;
             Width = width;
-            Height= height;
+            Height = height;
         }
 
-        public MiniWordPicture(byte[] bytes, Extension extension, long width = 400, long height = 400)
+        public MiniWordPicture(byte[] bytes, Extension extension, long width = 0, long height = 0)
         {
             Bytes = bytes;
             Extension = extension.ToString().FirstCharacterToLower();
@@ -73,19 +74,41 @@ namespace Apache.Luovell
 
         public byte[] Bytes { get; set; }
 
-        /// <summary>
-        ///     Unit is Pixel
-        /// </summary>
+        /// <summary>Requested width in pixels. Zero selects automatic sizing when the picture is inserted.</summary>
         public long Width { get; set; }
-        
-        internal long Cx => Width * 9525;
 
-        /// <summary>
-        ///     Unit is Pixel
-        /// </summary>
+        /// <summary>Requested height in pixels. Zero selects automatic sizing when the picture is inserted.</summary>
         public long Height { get; set; }
 
-        //format resource from http://openxmltrix.blogspot.com/2011/04/updating-images-in-image-placeholde-and.html
-        internal long Cy => Height * 9525;
+        internal void GetExtent(byte[] bytes, out long cx, out long cy)
+        {
+            const long emusPerPixel = 9525;
+            const long defaultExtent = 400 * emusPerPixel;
+            cx = checked(Width * emusPerPixel);
+            cy = checked(Height * emusPerPixel);
+            if (cx > 0 && cy > 0)
+                return;
+
+            var size = ImageSize.Read(bytes);
+            if (!size.HasValue)
+            {
+                if (cx <= 0) cx = defaultExtent;
+                if (cy <= 0) cy = defaultExtent;
+                return;
+            }
+
+            // Scale in drawing units so a fractional pixel is rounded only once.
+            var image = size.Value;
+            if (cx <= 0 && cy <= 0)
+                cx = Math.Min(image.Width * emusPerPixel, defaultExtent);
+
+            if (cx > 0)
+                cy = Scale(cx, image.Height, image.Width);
+            else
+                cx = Scale(cy, image.Width, image.Height);
+        }
+
+        private static long Scale(long extent, int numerator, int denominator)
+            => Math.Max(1L, (long)Math.Round((decimal)extent * numerator / denominator));
     }
 }

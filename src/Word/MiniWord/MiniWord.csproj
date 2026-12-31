@@ -41,6 +41,7 @@
 	</ItemGroup>
 	<ItemGroup>
 		<InternalsVisibleTo Include="MiniWord.Tests" />
+		<Compile Include="..\..\Excel\MiniExcel.Core\Helpers\ImageSize.cs" Link="Utility\ImageSize.cs" />
 		<Compile Include="..\Compatibility\MiniWord\*.cs" Link="Compatibility\%(Filename)%(Extension)" />
 	</ItemGroup>
 </Project>
