@@ -15,6 +15,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
+using System.IO.MemoryMappedFiles;
+using System.Security;
 using ClosedXML.Excel;
 
 namespace Apache.Luovell.OpenXml.Tests.Utils;
@@ -86,10 +88,133 @@ public class SharedStringsDiskCacheTests
     {
         using var cache = new SharedStringsDiskCache(Path.GetTempPath(), useMemoryMapping);
         cache[0] = "value";
-        Assert.False(cache.IsMemoryMapped); // nothing is mapped while the values are written
+        Assert.Equal(0, cache.OpenMappingHandles); // nothing is mapped while the values are written
 
         Assert.Equal("value", cache[0]);
-        Assert.Equal(useMemoryMapping, cache.IsMemoryMapped);
+        // three files, each with a mapping and a view of it
+        Assert.Equal(useMemoryMapping ? 6 : 0, cache.OpenMappingHandles);
+    }
+
+    // Also what checks the drive detection on the machine, such as the Linux CI runner.
+    // It fails where the temporary directory is on a network drive.
+    [Fact]
+    public void MapsTheFilesByDefaultInA64BitProcess()
+    {
+        using var cache = new SharedStringsDiskCache(Path.GetTempPath());
+        cache[0] = "value";
+
+        Assert.Equal("value", cache[0]);
+        Assert.Equal(Environment.Is64BitProcess ? 6 : 0, cache.OpenMappingHandles);
+    }
+
+    // Windows only: the drive query there looks at the drive letter and cannot see where a link leads.
+    // A junction needs no special rights, unlike a symbolic link.
+    [Fact]
+    public void DoesNotMapFilesBehindALinkOnWindows()
+    {
+        if (Path.DirectorySeparatorChar != '\\')
+            return;
+
+        // a 32-bit process maps nothing at all
+        if (!Environment.Is64BitProcess)
+            return;
+
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
+        var target = root.CreateSubdirectory("target");
+        var link = Path.Combine(root.FullName, "link");
+        try
+        {
+            target.CreateSubdirectory("below");
+            CreateJunction(link, target.FullName);
+
+            Assert.Equal(6, OpenMappingHandlesFor(target.FullName));
+            Assert.Equal(0, OpenMappingHandlesFor(link));
+            Assert.Equal(0, OpenMappingHandlesFor(link + Path.DirectorySeparatorChar)); // as Path.GetTempPath() ends
+            Assert.Equal(0, OpenMappingHandlesFor(Path.Combine(link, "below")));
+        }
+        finally
+        {
+            // the junction first, so that deleting the rest cannot reach through it
+            if (Directory.Exists(link))
+                Directory.Delete(link);
+            root.Delete(recursive: true);
+        }
+
+        static int OpenMappingHandlesFor(string directory)
+        {
+            using var cache = new SharedStringsDiskCache(directory);
+            cache[0] = "value";
+            Assert.Equal("value", cache[0]);
+            return cache.OpenMappingHandles;
+        }
+    }
+
+    private static void CreateJunction(string link, string target)
+    {
+        using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        })!;
+        process.WaitForExit();
+
+        Assert.Equal(0, process.ExitCode);
+    }
+
+    [Theory]
+    [InlineData(DriveType.Fixed, true)]
+    [InlineData(DriveType.Ram, true)]
+    [InlineData(DriveType.Network, false)]
+    [InlineData(DriveType.Removable, false)]
+    [InlineData(DriveType.CDRom, false)]
+    [InlineData(DriveType.NoRootDirectory, false)]
+    [InlineData(DriveType.Unknown, false)]
+    public void ShouldMapFilesOnLocalDrivesOnly(DriveType driveType, bool expected)
+    {
+        Assert.Equal(expected, SharedStringsDiskCache.ShouldMap(Path.GetTempPath(), true, _ => driveType, _ => false));
+    }
+
+    [Fact]
+    public void ShouldNotMapInA32BitProcess()
+    {
+        Assert.False(SharedStringsDiskCache.ShouldMap(Path.GetTempPath(), false, _ => DriveType.Fixed, _ => false));
+    }
+
+    // Any folder on the way to the directory may lead elsewhere, not only the directory itself
+    [Fact]
+    public void ShouldNotMapBehindALinkAnywhereOnThePath()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "one", "two");
+
+        for (var linked = Path.GetFullPath(directory); linked is not null; linked = Path.GetDirectoryName(linked))
+            Assert.False(SharedStringsDiskCache.ShouldMap(directory, true, _ => DriveType.Fixed, path => path == linked), linked);
+    }
+
+    [Theory]
+    [InlineData(typeof(ArgumentException))] // what DriveInfo throws for a UNC path
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(SecurityException))]
+    public void ShouldNotMapWhenTheDriveOrAFolderCannotBeTold(Type exceptionType)
+    {
+        var exception = (Exception)Activator.CreateInstance(exceptionType)!;
+
+        Assert.False(SharedStringsDiskCache.ShouldMap(Path.GetTempPath(), true, _ => throw exception, _ => false));
+        Assert.False(SharedStringsDiskCache.ShouldMap(Path.GetTempPath(), true, _ => DriveType.Fixed, _ => throw exception));
+    }
+
+    // On Unix the root of every path is "/", whose file system may not be the one of the directory
+    [Fact]
+    public void ShouldAskForTheDriveOfTheDirectoryItself()
+    {
+        var asked = "";
+        SharedStringsDiskCache.ShouldMap(".", true, path =>
+        {
+            asked = path;
+            return DriveType.Fixed;
+        }, _ => false);
+
+        Assert.Equal(Path.GetFullPath("."), asked);
     }
 
     // The value file is empty then, and an empty file cannot be mapped
@@ -132,7 +257,8 @@ public class SharedStringsDiskCacheTests
                 Assert.NotEmpty(directory.GetFiles());
             }
 
-            Assert.False(cache.IsMemoryMapped); // no mapping handle is left to the finalizer
+            Assert.Equal(0, cache.OpenMappingHandles); // nothing is left to the finalizer
+            Assert.Throws<ObjectDisposedException>(() => cache[0]);
             Assert.Empty(directory.GetFiles());
         }
         finally
@@ -173,6 +299,74 @@ public class SharedStringsDiskCacheTests
 
         Assert.Equal(Texts, saved);
     }
+
+    public static TheoryData<int, Type> FailingFileAndException()
+    {
+        var data = new TheoryData<int, Type>();
+        foreach (var failingFile in new[] { 1, 2, 3 })
+        {
+            data.Add(failingFile, typeof(IOException));
+            data.Add(failingFile, typeof(UnauthorizedAccessException));
+            data.Add(failingFile, typeof(NotSupportedException));
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(FailingFileAndException))]
+    public void ReadsThroughTheFilesWhenOneCannotBeMapped(int failingFile, Type exceptionType)
+    {
+        var exception = (Exception)Activator.CreateInstance(exceptionType)!;
+        var files = 0;
+
+        AssertReadThroughTheFiles(file => ++files == failingFile ? throw exception : Map(file));
+    }
+
+    // A mapping that is too small for the file fails when the view of it is created. The two index files fit in
+    // 4096 bytes, so the failure comes after they have been mapped.
+    [Fact]
+    public void ReadsThroughTheFilesWhenAViewCannotBeCreated()
+    {
+        AssertReadThroughTheFiles(_ => MemoryMappedFile.CreateNew(null, 4096));
+    }
+
+    [Fact]
+    public void DoesNotHideOtherExceptionsFromMapping()
+    {
+        using var cache = new SharedStringsDiskCache(Path.GetTempPath(), true, _ => throw new InvalidOperationException("not a mapping failure"));
+        cache[0] = "value";
+
+        Assert.Throws<InvalidOperationException>(() => cache[0]);
+    }
+
+    private static void AssertReadThroughTheFiles(Func<FileStream, MemoryMappedFile> createMapping)
+    {
+        var values = Enumerable.Range(0, 10).Select(i => new string((char)('a' + i), 30_000)).ToArray();
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
+        try
+        {
+            using (var cache = new SharedStringsDiskCache(directory.FullName, true, createMapping))
+            {
+                for (var i = 0; i < values.Length; i++)
+                    cache[i] = values[i];
+
+                for (var i = values.Length - 1; i >= 0; i--)
+                    Assert.Equal(values[i], cache[i]);
+
+                Assert.Equal(0, cache.OpenMappingHandles); // what had been mapped before the failure is closed
+            }
+
+            Assert.Empty(directory.GetFiles());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static MemoryMappedFile Map(FileStream file) =>
+        MemoryMappedFile.CreateFromFile(file, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: true);
 
     // ClosedXML writes the texts to the shared strings part
     private static MemoryStream CreateWorkbookWithSharedStrings()

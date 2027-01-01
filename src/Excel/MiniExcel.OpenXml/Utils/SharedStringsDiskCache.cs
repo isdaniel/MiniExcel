@@ -17,6 +17,7 @@
 
 using System.Buffers;
 using System.IO.MemoryMappedFiles;
+using System.Security;
 
 namespace Apache.Luovell.OpenXml.Utils;
 
@@ -31,6 +32,8 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
     private readonly byte[] _int32Buffer = new byte[sizeof(int)];
     private readonly bool _useMemoryMapping;
     private readonly List<MemoryMappedFile> _mappedFiles = new(3);
+    private readonly List<MemoryMappedViewStream> _views = new(3);
+    private readonly Func<FileStream, MemoryMappedFile> _createMapping;
 
     // What the values are read from: a view of the mapped file, or the file itself
     private Stream? _positionReader;
@@ -50,18 +53,56 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
     
     public bool ContainsKey(int key) => key <= _maxIndex;
 
-    // Whether a mapping or a view of one is open
-    internal bool IsMemoryMapped =>
-        _mappedFiles.Exists(map => !map.SafeMemoryMappedFileHandle.IsClosed) ||
-        Array.Exists(new[] { _positionReader, _lengthReader, _valueReader }, reader => reader is MemoryMappedViewStream { CanRead: true });
+    // The open mappings and views, for the tests
+    internal int OpenMappingHandles =>
+        _mappedFiles.Count(map => !map.SafeMemoryMappedFileHandle.IsClosed) +
+        _views.Count(view => view.CanRead);
 
-    // Mapping needs address space for the whole file, which a 32-bit process may not have for a large one
-    public SharedStringsDiskCache(string sharedStringsCacheDir, bool? useMemoryMapping = null)
+    // A read from a mapping that fails cannot be caught, it ends the process. A dropped network connection would
+    // do that, so files are mapped on local drives only, and a directory that cannot be told counts as not local.
+    internal static bool ShouldMap(string directory, bool is64BitProcess, Func<string, DriveType> driveTypeOf, Func<string, bool> isLink)
+    {
+        // a 32-bit process may not have the address space for a large file
+        if (!is64BitProcess)
+            return false;
+
+        try
+        {
+            // the full path, not its root: on Unix the root of every path is "/"
+            var fullPath = Path.GetFullPath(directory);
+            if (driveTypeOf(fullPath) is not (DriveType.Fixed or DriveType.Ram))
+                return false;
+
+            for (var folder = fullPath; folder is not null; folder = Path.GetDirectoryName(folder))
+            {
+                if (isLink(folder))
+                    return false;
+            }
+
+            return true;
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or SecurityException)
+        {
+            return false;
+        }
+    }
+
+    // On Windows the drive query looks at the drive letter only, and a symbolic link below it can lead to a
+    // network share. Elsewhere the query follows links to the file system that holds the directory.
+    private static bool IsWindowsLink(string folder) =>
+        Path.DirectorySeparatorChar == '\\' && (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0;
+
+    public SharedStringsDiskCache(string sharedStringsCacheDir, bool? useMemoryMapping = null, Func<FileStream, MemoryMappedFile>? createMapping = null)
     {
         if (string.IsNullOrWhiteSpace(sharedStringsCacheDir) || !Directory.Exists(sharedStringsCacheDir))
             throw new DirectoryNotFoundException($"\"{sharedStringsCacheDir}\" is not a valid directory for the shared strings cache.");
 
-        _useMemoryMapping = useMemoryMapping ?? Environment.Is64BitProcess;
+        _useMemoryMapping = useMemoryMapping ?? ShouldMap(
+            sharedStringsCacheDir,
+            Environment.Is64BitProcess,
+            path => new DriveInfo(path).DriveType,
+            IsWindowsLink);
+        _createMapping = createMapping ?? (file => MemoryMappedFile.CreateFromFile(file, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: true));
 
         var prefix = $"{Path.GetRandomFileName()}_miniexcel";
         _positionFs = new FileStream(Path.Combine(sharedStringsCacheDir, $"{prefix}_position"), FileMode.OpenOrCreate);
@@ -118,24 +159,61 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
     // All values have been written when the first one is read
     private void OpenReaders()
     {
-        _positionReader = OpenReader(_positionFs);
-        _lengthReader = OpenReader(_lengthFs);
-        _valueReader = OpenReader(_valueFs);
+        // outside the try: a failed flush means lost data, which reading the files would not bring back
+        _positionFs.Flush();
+        _lengthFs.Flush();
+        _valueFs.Flush();
+
+        if (_useMemoryMapping && TryMapFiles())
+            return;
+
+        _positionReader = _positionFs;
+        _lengthReader = _lengthFs;
+        _valueReader = _valueFs;
     }
 
     // Values are read in the order the cells refer to them. A FileStream refills its buffer on every read
-    // at a new position, so the file is mapped into memory instead, where a read is a copy.
-    private Stream OpenReader(FileStream file)
+    // at a new position, so the files are mapped into memory instead, where a read is a copy.
+    // Either all files are mapped or none: where mapping fails they are read as files.
+    private bool TryMapFiles()
     {
-        file.Flush();
+        try
+        {
+            _positionReader = MapFile(_positionFs);
+            _lengthReader = MapFile(_lengthFs);
+            _valueReader = MapFile(_valueFs);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            CloseMappings();
+            return false;
+        }
+    }
 
+    private Stream MapFile(FileStream file)
+    {
         // an empty file cannot be mapped
-        if (!_useMemoryMapping || file.Length == 0)
+        if (file.Length == 0)
             return file;
 
-        var map = MemoryMappedFile.CreateFromFile(file, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: true);
+        var map = _createMapping(file);
         _mappedFiles.Add(map);
-        return map.CreateViewStream(0, file.Length, MemoryMappedFileAccess.Read);
+        var view = map.CreateViewStream(0, file.Length, MemoryMappedFileAccess.Read);
+        _views.Add(view);
+        return view;
+    }
+
+    // Views and mappings are closed here, so that nothing stays mapped until the finalizer runs
+    private void CloseMappings()
+    {
+        foreach (var view in _views)
+            view.Dispose();
+
+        foreach (var map in _mappedFiles)
+            map.Dispose();
+
+        _positionReader = _lengthReader = _valueReader = null;
     }
 
     private int ReadInt32At(Stream stream, int index)
@@ -202,13 +280,7 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
         if (_disposedValue)
             return;
 
-        _positionReader?.Dispose();
-        _lengthReader?.Dispose();
-        _valueReader?.Dispose();
-
-        // Views and mappings are closed here, so that nothing stays mapped until the finalizer runs
-        foreach (var map in _mappedFiles)
-            map.Dispose();
+        CloseMappings();
 
         _positionFs.Dispose();
         if (File.Exists(_positionFs.Name))
