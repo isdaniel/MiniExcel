@@ -624,6 +624,8 @@ var reader = connection.ExecuteReader("SELECT 'MiniExcel' AS Column1, 1 as Colum
 lv.SaveAs("Demo.xlsx", reader);
 ```
 
+By default, the export includes all reader columns. Set `UseOnlyDynamicColumns = true` to export only columns whose names match a key in `DynamicColumns`. Matching is case-insensitive.
+
 #### 4. Datatable
 
 >**WARNING**: Not recommended, this will load all data into memory

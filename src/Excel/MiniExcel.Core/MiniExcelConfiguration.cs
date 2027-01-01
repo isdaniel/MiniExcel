@@ -30,9 +30,17 @@ public abstract class MiniExcelBaseConfiguration : IConfiguration
     public bool FastMode { get; set; }
         
     /// <summary>
-    /// When exporting using DataReader, the data not in DynamicColumn will be filtered.
+    /// When true, exports only <see cref="IDataReader"/> columns whose names match keys in
+    /// <see cref="DynamicColumns"/>. Defaults to false.
     /// </summary>
-    public bool DynamicColumnFirst { get; set; } = false;
+    public bool UseOnlyDynamicColumns { get; set; } = false;
+
+    [Obsolete("Replaced by UseOnlyDynamicColumns.")]
+    public bool DynamicColumnFirst
+    {
+        get => UseOnlyDynamicColumns;
+        set => UseOnlyDynamicColumns = value;
+    }
 
     /// <summary>
     /// Specifies when and how DateTime values are converted to DateOnly values.

@@ -503,8 +503,11 @@ public class MiniExcelCsvTests
         }
     }
 
-    [Fact]
-    public void DynamicColumnFirstExportsOnlyTheSelectedReaderColumn()
+    [Theory]
+    [InlineData(true, "value", "value1")]
+    [InlineData(false, "id,value", "id1,value1")]
+    public void UseOnlyDynamicColumnsControlsWhichReaderColumnsAreExported(
+        bool useOnlyDynamicColumns, string expectedHeader, string expectedRow)
     {
         using var table = new DataTable();
         table.Columns.Add("id");
@@ -514,13 +517,13 @@ public class MiniExcelCsvTests
         using var file = AutoDeletingPath.Create(FileType.Csv);
         var config = new CsvConfiguration
         {
-            DynamicColumnFirst = true,
+            UseOnlyDynamicColumns = useOnlyDynamicColumns,
             DynamicColumns = [new DynamicExcelColumn("value")]
         };
 
         _csvExporter.Export(file.ToString(), reader, configuration: config);
 
-        Assert.Equal(new[] { "value", "value1" }, File.ReadAllLines(file.ToString()));
+        Assert.Equal(new[] { expectedHeader, expectedRow }, File.ReadAllLines(file.ToString()));
     }
 
     [Fact]

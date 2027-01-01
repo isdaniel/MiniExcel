@@ -34,7 +34,7 @@ internal class DataReaderWriteAdapter(IDataReader reader, MiniExcelBaseConfigura
         for (var i = 0; i < _reader.FieldCount; i++)
         {
             var columnName = _reader.GetName(i);
-            if (!_configuration.DynamicColumnFirst || 
+            if (!_configuration.UseOnlyDynamicColumns ||
                 _configuration.DynamicColumns?.Any(d => string.Equals(d.Key, columnName, StringComparison.OrdinalIgnoreCase)) is true)
             {
                 var map = ColumnMappingsProvider.GetColumnMappingFromDynamicConfiguration(columnName, _configuration);
@@ -63,7 +63,7 @@ internal class DataReaderWriteAdapter(IDataReader reader, MiniExcelBaseConfigura
             var map = mappings[i];
             if (map is not { ExcelIgnoreColumn: true })
             {
-                var columnIndex = _configuration.DynamicColumnFirst 
+                var columnIndex = _configuration.UseOnlyDynamicColumns
                     ? _reader.GetOrdinal(map.Key.ToString())
                     : i;
 
