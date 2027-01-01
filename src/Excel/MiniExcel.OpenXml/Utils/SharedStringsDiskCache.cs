@@ -16,6 +16,7 @@
 // under the License.
 
 using System.Buffers;
+using System.IO.MemoryMappedFiles;
 
 namespace Apache.Luovell.OpenXml.Utils;
 
@@ -28,7 +29,14 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
     private readonly FileStream _lengthFs;
     private readonly FileStream _valueFs;
     private readonly byte[] _int32Buffer = new byte[sizeof(int)];
-    
+    private readonly bool _useMemoryMapping;
+    private readonly List<MemoryMappedFile> _mappedFiles = new(3);
+
+    // What the values are read from: a view of the mapped file, or the file itself
+    private Stream? _positionReader;
+    private Stream? _lengthReader;
+    private Stream? _valueReader;
+
     private long _maxIndex = -1;
     private bool _disposedValue;
     
@@ -42,10 +50,18 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
     
     public bool ContainsKey(int key) => key <= _maxIndex;
 
-    public SharedStringsDiskCache(string sharedStringsCacheDir)
+    // Whether a mapping or a view of one is open
+    internal bool IsMemoryMapped =>
+        _mappedFiles.Exists(map => !map.SafeMemoryMappedFileHandle.IsClosed) ||
+        Array.Exists(new[] { _positionReader, _lengthReader, _valueReader }, reader => reader is MemoryMappedViewStream { CanRead: true });
+
+    // Mapping needs address space for the whole file, which a 32-bit process may not have for a large one
+    public SharedStringsDiskCache(string sharedStringsCacheDir, bool? useMemoryMapping = null)
     {
         if (string.IsNullOrWhiteSpace(sharedStringsCacheDir) || !Directory.Exists(sharedStringsCacheDir))
             throw new DirectoryNotFoundException($"\"{sharedStringsCacheDir}\" is not a valid directory for the shared strings cache.");
+
+        _useMemoryMapping = useMemoryMapping ?? Environment.Is64BitProcess;
 
         var prefix = $"{Path.GetRandomFileName()}_miniexcel";
         _positionFs = new FileStream(Path.Combine(sharedStringsCacheDir, $"{prefix}_position"), FileMode.OpenOrCreate);
@@ -56,6 +72,10 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
     // index must start with 0-N
     public void Add(int index, string value)
     {
+        // neither a mapping nor the read position of a file would take the new value into account
+        if (_valueReader is not null)
+            throw new InvalidOperationException("Shared strings cannot be added once they are being read.");
+
         if (index > _maxIndex)
             _maxIndex = index;
             
@@ -72,16 +92,19 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
     {
         if (index > _maxIndex)
             throw new KeyNotFoundException();
-        
-        var position = ReadInt32At(_positionFs, index);
-        var length = ReadInt32At(_lengthFs, index);
+
+        if (_valueReader is null)
+            OpenReaders();
+
+        var position = ReadInt32At(_positionReader!, index);
+        var length = ReadInt32At(_lengthReader!, index);
 
         // One code path for every target framework, so that the tests cover what netstandard2.0 runs
         var buffer = ArrayPool<byte>.Shared.Rent(length);
         try
         {
-            _valueFs.Position = position;
-            ReadExactly(_valueFs, buffer, length);
+            _valueReader!.Position = position;
+            ReadExactly(_valueReader, buffer, length);
 
             // The rented array is usually longer than the value, so decode the value only
             return Encoding.GetString(buffer, 0, length);
@@ -92,7 +115,30 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
         }
     }
 
-    private int ReadInt32At(FileStream stream, int index)
+    // All values have been written when the first one is read
+    private void OpenReaders()
+    {
+        _positionReader = OpenReader(_positionFs);
+        _lengthReader = OpenReader(_lengthFs);
+        _valueReader = OpenReader(_valueFs);
+    }
+
+    // Values are read in the order the cells refer to them. A FileStream refills its buffer on every read
+    // at a new position, so the file is mapped into memory instead, where a read is a copy.
+    private Stream OpenReader(FileStream file)
+    {
+        file.Flush();
+
+        // an empty file cannot be mapped
+        if (!_useMemoryMapping || file.Length == 0)
+            return file;
+
+        var map = MemoryMappedFile.CreateFromFile(file, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: true);
+        _mappedFiles.Add(map);
+        return map.CreateViewStream(0, file.Length, MemoryMappedFileAccess.Read);
+    }
+
+    private int ReadInt32At(Stream stream, int index)
     {
         stream.Position = index * (long)sizeof(int);
         ReadExactly(stream, _int32Buffer, sizeof(int));
@@ -155,6 +201,14 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
     {
         if (_disposedValue)
             return;
+
+        _positionReader?.Dispose();
+        _lengthReader?.Dispose();
+        _valueReader?.Dispose();
+
+        // Views and mappings are closed here, so that nothing stays mapped until the finalizer runs
+        foreach (var map in _mappedFiles)
+            map.Dispose();
 
         _positionFs.Dispose();
         if (File.Exists(_positionFs.Name))

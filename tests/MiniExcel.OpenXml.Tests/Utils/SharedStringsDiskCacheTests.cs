@@ -34,16 +34,24 @@ public class SharedStringsDiskCacheTests
     private readonly OpenXmlImporter _excelImporter = MiniExcelV2.Importers.GetOpenXmlImporter();
     private readonly OpenXmlExporter _excelExporter = MiniExcelV2.Exporters.GetOpenXmlExporter();
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(17)]
-    [InlineData(1024)]
-    [InlineData(1025)]
-    [InlineData(32767)]
-    public void ReturnsExactlyTheStoredText(int length)
+    // Values are read through memory mapping, or from the file streams in a 32-bit process. Both are tested on any machine.
+    public static TheoryData<int, bool> LengthsAndReadModes()
     {
-        using var cache = new SharedStringsDiskCache(Path.GetTempPath());
+        var data = new TheoryData<int, bool>();
+        foreach (var length in new[] { 0, 1, 17, 1024, 1025, 32767 })
+        {
+            data.Add(length, true);
+            data.Add(length, false);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(LengthsAndReadModes))]
+    public void ReturnsExactlyTheStoredText(int length, bool useMemoryMapping)
+    {
+        using var cache = new SharedStringsDiskCache(Path.GetTempPath(), useMemoryMapping);
         var longer = new string('y', Math.Min(length + 1, 32767));
         var text = new string('x', length);
         cache[0] = longer; // reading it first leaves other bytes behind in a pooled array
@@ -53,10 +61,12 @@ public class SharedStringsDiskCacheTests
         Assert.Equal(text, cache[1]);
     }
 
-    [Fact]
-    public void ReturnsTheStoredTextsInAnyOrder()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReturnsTheStoredTextsInAnyOrder(bool useMemoryMapping)
     {
-        using var cache = new SharedStringsDiskCache(Path.GetTempPath());
+        using var cache = new SharedStringsDiskCache(Path.GetTempPath(), useMemoryMapping);
         var random = new Random(1);
         var values = Enumerable.Range(0, 500)
             .Select(i => $"{i}:" + new string((char)('a' + i % 26), random.Next(0, 800)) + "\u6F22")
@@ -67,6 +77,68 @@ public class SharedStringsDiskCacheTests
 
         foreach (var i in Enumerable.Range(0, values.Length).OrderBy(_ => random.Next()))
             Assert.Equal(values[i], cache[i]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MapsTheFilesOnlyWhenAskedTo(bool useMemoryMapping)
+    {
+        using var cache = new SharedStringsDiskCache(Path.GetTempPath(), useMemoryMapping);
+        cache[0] = "value";
+        Assert.False(cache.IsMemoryMapped); // nothing is mapped while the values are written
+
+        Assert.Equal("value", cache[0]);
+        Assert.Equal(useMemoryMapping, cache.IsMemoryMapped);
+    }
+
+    // The value file is empty then, and an empty file cannot be mapped
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReturnsAnEmptyTextThatIsTheOnlyValue(bool useMemoryMapping)
+    {
+        using var cache = new SharedStringsDiskCache(Path.GetTempPath(), useMemoryMapping);
+        cache[0] = "";
+
+        Assert.Equal("", cache[0]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RejectsValuesAddedAfterTheFirstRead(bool useMemoryMapping)
+    {
+        using var cache = new SharedStringsDiskCache(Path.GetTempPath(), useMemoryMapping);
+        cache[0] = "first";
+        Assert.Equal("first", cache[0]);
+
+        Assert.Throws<InvalidOperationException>(() => cache[1] = "second");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DisposeDeletesTheTemporaryFiles(bool useMemoryMapping)
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
+        try
+        {
+            var cache = new SharedStringsDiskCache(directory.FullName, useMemoryMapping);
+            using (cache)
+            {
+                cache[0] = "value";
+                Assert.Equal("value", cache[0]);
+                Assert.NotEmpty(directory.GetFiles());
+            }
+
+            Assert.False(cache.IsMemoryMapped); // no mapping handle is left to the finalizer
+            Assert.Empty(directory.GetFiles());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]
