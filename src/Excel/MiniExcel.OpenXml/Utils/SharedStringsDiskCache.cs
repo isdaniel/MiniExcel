@@ -27,6 +27,7 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
     private readonly FileStream _positionFs;
     private readonly FileStream _lengthFs;
     private readonly FileStream _valueFs;
+    private readonly byte[] _int32Buffer = new byte[sizeof(int)];
     
     private long _maxIndex = -1;
     private bool _disposedValue;
@@ -72,65 +73,39 @@ internal sealed class SharedStringsDiskCache : IDictionary<int, string>, IDispos
         if (index > _maxIndex)
             throw new KeyNotFoundException();
         
-        _positionFs.Seek(index * 4, SeekOrigin.Begin);
-#if NET
-        Span<byte> bytes = stackalloc byte[4];
-        _ = _positionFs.Read(bytes);
-        var position = BitConverter.ToInt32(bytes);
+        var position = ReadInt32At(_positionFs, index);
+        var length = ReadInt32At(_lengthFs, index);
 
-        bytes.Clear();
-        _lengthFs.Seek(index * 4, SeekOrigin.Begin);
-        _ = _lengthFs.Read(bytes);
-        var length = BitConverter.ToInt32(bytes);
-
-        byte[] rented = [];
-        if (length <= 1024)
-        {
-            bytes = stackalloc byte[length];
-        }
-        else
-        {
-            rented = ArrayPool<byte>.Shared.Rent(length);
-            bytes = rented;
-        }
-
+        // One code path for every target framework, so that the tests cover what netstandard2.0 runs
+        var buffer = ArrayPool<byte>.Shared.Rent(length);
         try
         {
-            _valueFs.Seek(position, SeekOrigin.Begin);
-            _ = _valueFs.Read(bytes);
-
-            return Encoding.GetString(bytes[..length]);
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(rented);
-        }
-#else
-        var bytes1 = ArrayPool<byte>.Shared.Rent(4);
-        byte[] bytes2 = [];
-
-        try
-        {
-            _ = _positionFs.Read(bytes1, 0, 4);
-            var position = BitConverter.ToInt32(bytes1, 0);
-
-            Array.Clear(bytes1, 0, 4);
-            _lengthFs.Position = index * 4;
-            _ = _lengthFs.Read(bytes1, 0, 4);
-            var length = BitConverter.ToInt32(bytes1, 0);
-
-            bytes2 = ArrayPool<byte>.Shared.Rent(length);
             _valueFs.Position = position;
-            _ = _valueFs.Read(bytes2, 0, length);
+            ReadExactly(_valueFs, buffer, length);
 
-            return Encoding.GetString(bytes2);
+            // The rented array is usually longer than the value, so decode the value only
+            return Encoding.GetString(buffer, 0, length);
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(bytes1);
-            ArrayPool<byte>.Shared.Return(bytes2);
+            ArrayPool<byte>.Shared.Return(buffer);
         }
-#endif
+    }
+
+    private int ReadInt32At(FileStream stream, int index)
+    {
+        stream.Position = index * (long)sizeof(int);
+        ReadExactly(stream, _int32Buffer, sizeof(int));
+        return BitConverter.ToInt32(_int32Buffer, 0);
+    }
+
+    private static void ReadExactly(Stream stream, byte[] buffer, int count)
+    {
+        for (int done = 0, read; done < count; done += read)
+        {
+            if ((read = stream.Read(buffer, done, count - done)) == 0)
+                throw new EndOfStreamException();
+        }
     }
 
     public ICollection<int> Keys => throw new NotSupportedException();
