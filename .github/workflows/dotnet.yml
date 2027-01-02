@@ -29,6 +29,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
     - name: Setup .NET
       uses: actions/setup-dotnet@v6
       with:
@@ -51,5 +53,9 @@ jobs:
           VSTEST_CONNECTION_TIMEOUT: 9000
     - name: Self-test the package check
       run: pwsh -File eng/verify-packages.ps1 -SelfTest
+    - name: Verify binary and fixture provenance
+      run: pwsh -File eng/verify-binary-provenance.ps1
+    - name: Verify production dependency licenses
+      run: pwsh -File eng/verify-dependency-licenses.ps1
     - name: Verify package contents
       run: pwsh -File eng/verify-packages.ps1

@@ -18,6 +18,7 @@
 using Apache.Luovell.OpenXml.FluentMapping;
 using System.Reflection;
 using System.IO.Compression;
+using Apache.Luovell.Tests.Common.Utils;
 
 namespace Apache.Luovell.Csv.Tests.Main;
 
@@ -77,7 +78,8 @@ public class MiniExcelStaticApiTests
     [Fact]
     public void StaticApiQueriesTables()
     {
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         var rows = MiniExcel.QueryTable(path).ToList();
 
         Assert.NotEmpty(rows);

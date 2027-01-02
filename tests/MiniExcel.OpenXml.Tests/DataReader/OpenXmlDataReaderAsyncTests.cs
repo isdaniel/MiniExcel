@@ -55,8 +55,9 @@ public class OpenXmlDataReaderAsyncTests
     [Fact]
     public async Task GetDataReader_WithoutHeaderRow_ReturnsDataWithoutHeaders()
     {
-        var path = PathHelper.GetFile("xlsx/TestStrictOpenXml.xlsx");
-        await using var stream = File.OpenRead(path);
+        using var path = AutoDeletingPath.Create();
+        WorkbookFixture.CreateStrict(path.FilePath);
+        await using var stream = File.OpenRead(path.FilePath);
         await using var reader = await _excelImporter.GetAsyncDataReader(stream, hasHeaderRow: false);
         
         // First row should be headers when hasHeaderRow is false

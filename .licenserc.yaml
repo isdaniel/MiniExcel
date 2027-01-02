@@ -40,8 +40,6 @@ header:
     - '**/*.json'
     # Generated code: the header would be lost when the file is regenerated.
     - '**/*.Designer.cs'
-    # Third-party code that keeps its own license.
-    - 'samples/MiniExcel.Samples.Blazor/wwwroot/lib/**'
     # Build, solution and resource files, treated as having no creative content.
     # This is a PMC judgement that is still to be confirmed with the mentors.
     - '**/*.csproj'
@@ -51,6 +49,7 @@ header:
     - '**/.gitattributes'
     # Licensing files and files whose format does not allow a comment header.
     - 'LICENSE'
+    - 'src/licenses/**/LICENSE'
     - 'NOTICE'
     - 'DISCLAIMER*'
     - '.github/ISSUE_TEMPLATE/**'
@@ -60,8 +59,7 @@ header:
     # src-headers FAQ names such files (README and INSTALL are its examples) as files that may go
     # without a header; this is a PMC judgement.
     - 'SECURITY.md'
-    # A file wholly derived from MIT-licensed code. Remove the entry when the PMC has decided
-    # how to handle it; DISCLAIMER-WIP lists it as a known issue of the first release.
+    # A wholly derived third-party file retains its MIT copyright and SPDX marker.
     - 'src/Excel/MiniExcel.OpenXml/Utils/OpenXmlNumberFormatHelper.cs'
   comment: never
   language:

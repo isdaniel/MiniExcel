@@ -30,7 +30,8 @@ public class MiniExcelOpenXmlTableAsyncTests
     public async Task QueryTableAsync_FromFilePath_ReturnsDynamicRows()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         
         // Act
         var rows = await _excelImporter.QueryTableAsync(path).ToListAsync();
@@ -49,7 +50,8 @@ public class MiniExcelOpenXmlTableAsyncTests
     public async Task QueryTableAsync_FromStream_ReturnsDynamicRows()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         await using var stream = File.OpenRead(path);
 
         // Act
@@ -69,7 +71,8 @@ public class MiniExcelOpenXmlTableAsyncTests
     public async Task QueryTableAsync_Generic_FromFilePath_ReturnsTypedRows()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         
         // Act
         var rows = await _excelImporter.QueryTableAsync<QueryTableTestModel>(path).ToListAsync();
@@ -88,7 +91,8 @@ public class MiniExcelOpenXmlTableAsyncTests
     public async Task QueryTableAsync_Generic_FromStream_ReturnsTypedRows()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         await using var stream = File.OpenRead(path);
         
         // Act
@@ -108,7 +112,8 @@ public class MiniExcelOpenXmlTableAsyncTests
     public async Task QueryTableAsync_MultipleTablesInSheet_ReturnsCorrectTableData()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         
         // Act
         var table1 = await _excelImporter.QueryTableAsync(path).ToListAsync();
@@ -138,7 +143,8 @@ public class MiniExcelOpenXmlTableAsyncTests
     public async Task QueryTableAsync_WithCustomSheetAndTableNames_ReturnsCorrectData()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         
         // Act
         var rows = await _excelImporter.QueryTableAsync(path, "CustomSheet", "CustomTable").ToListAsync();

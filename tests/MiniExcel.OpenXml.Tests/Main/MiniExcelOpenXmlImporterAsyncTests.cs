@@ -264,8 +264,9 @@ public class MiniExcelOpenXmlImporterAsyncTests
     [Fact]
     public async Task QuerySheetWithoutRAttribute()
     {
-        var path = PathHelper.GetFile("xlsx/TestWihoutRAttribute.xlsx");
-        await using var stream = File.OpenRead(path);
+        using var file = AutoDeletingPath.Create();
+        WorkbookFixture.CreateWithoutCellReferences(file.ToString());
+        await using var stream = File.OpenRead(file.ToString());
 
         var rows = await _excelImporter.QueryAsync(stream).Cast<IDictionary<string, object>>().ToListAsync();
         var keys = rows.First().Keys;
@@ -287,8 +288,9 @@ public class MiniExcelOpenXmlImporterAsyncTests
     [Fact]
     public async Task FixDimensionJustOneColumnParsingError_Test()
     {
-        var path = PathHelper.GetFile("xlsx/TestDimensionC3.xlsx");
-        await using var stream = File.OpenRead(path);
+        using var file = AutoDeletingPath.Create();
+        WorkbookFixture.CreateSingleCellDimension(file.ToString());
+        await using var stream = File.OpenRead(file.ToString());
 
         var rows = await _excelImporter.QueryAsync(stream).ToListAsync();
         var keys = (rows.First() as IDictionary<string, object>)?.Keys;

@@ -107,11 +107,15 @@ function Get-PackedPackages {
         }
 
         [pscustomobject]@{
-            Id           = $xml.package.metadata.id
-            Version      = $xml.package.metadata.version
-            Path         = $file.FullName
-            Groups       = @($dependencyGroups | ForEach-Object { [string]$_.targetFramework })
-            Dependencies = @($dependencies)
+            Id            = $xml.package.metadata.id
+            Version       = $xml.package.metadata.version
+            Authors       = $xml.package.metadata.authors
+            Copyright     = $xml.package.metadata.copyright
+            ProjectUrl    = $xml.package.metadata.projectUrl
+            RepositoryUrl = $xml.package.metadata.repository.url
+            Path          = $file.FullName
+            Groups        = @($dependencyGroups | ForEach-Object { [string]$_.targetFramework })
+            Dependencies  = @($dependencies)
         }
     }
 
@@ -122,7 +126,7 @@ function Get-PackedPackages {
     return @($packages)
 }
 
-function Get-MissingLicenseFiles {
+function Get-MissingLegalFiles {
     param([string]$PackagePath)
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -136,10 +140,62 @@ function Get-MissingLicenseFiles {
 
     # Only a file at the root of the package counts, and the name is matched exactly.
     # The result is empty when nothing is missing, so callers wrap the call in @().
-    foreach ($name in "LICENSE", "NOTICE") {
+    foreach ($name in "LICENSE", "NOTICE", "DISCLAIMER-WIP") {
         if ($entries -cnotcontains $name) {
             $name
         }
+    }
+}
+
+function Assert-LegalFileContents {
+    param(
+        [string]$PackagePath,
+        [string]$PackageId
+    )
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($PackagePath)
+    try {
+        $expectedText = [ordered]@{
+            "LICENSE" = "Apache License"
+            "NOTICE" = "Apache Luovell"
+            "DISCLAIMER-WIP" = "Apache Luovell is an effort undergoing incubation"
+        }
+
+        foreach ($name in $expectedText.Keys) {
+            $entry = $archive.GetEntry($name)
+            if ($null -eq $entry) {
+                continue
+            }
+
+            $reader = [System.IO.StreamReader]::new($entry.Open())
+            try {
+                $content = $reader.ReadToEnd()
+            }
+            finally {
+                $reader.Dispose()
+            }
+
+            if ($content -notlike "*$($expectedText[$name])*") {
+                throw "Package $PackagePath has unexpected content in $name"
+            }
+
+            if ($name -eq "LICENSE") {
+                $hasExcelNotices = $content.Contains(
+                    "Copyright (c) 2014 ExcelDataReader"
+                ) -or $content.Contains(
+                    "Copyright (c) 2017 andersnm"
+                )
+                $requiresExcelNotices = $PackageId -eq "Apache.Luovell.Excel"
+
+                if ($hasExcelNotices -ne $requiresExcelNotices) {
+                    throw "Package $PackagePath does not have a LICENSE matching its bundled content"
+                }
+            }
+        }
+    }
+    finally {
+        $archive.Dispose()
     }
 }
 
@@ -356,23 +412,53 @@ Push-Location $repositoryRoot
 try {
     Invoke-PackAll -SourceRoot "src" -Configuration $Configuration -Output $output
     $packages = Get-PackedPackages $output
+    $releaseVersions = @(
+        $packages |
+            Where-Object { $_.Id -like "Apache.Luovell*" } |
+            ForEach-Object Version |
+            Sort-Object -Unique
+    )
+    if ($releaseVersions.Count -ne 1) {
+        throw "All Apache.Luovell packages must use one release version. Found: $($releaseVersions -join ', ')"
+    }
 
     $failures = @()
     foreach ($package in $packages) {
-        $missing = @(Get-MissingLicenseFiles $package.Path)
+        $missing = @(Get-MissingLegalFiles $package.Path)
         if ($missing.Count -gt 0) {
             $failures += "$($package.Id): missing $($missing -join ', ')"
+        }
+        Assert-LegalFileContents $package.Path $package.Id
+
+        if ($package.Version -notmatch 'incubating' -or (Split-Path $package.Path -Leaf) -notmatch 'incubating') {
+            $failures += "$($package.Id): package version and file name must contain 'incubating'"
+        }
+
+        if ($package.Authors -ne "The Apache Software Foundation") {
+            $failures += "$($package.Id): authors must be 'The Apache Software Foundation'"
+        }
+
+        if ($package.ProjectUrl -ne "https://github.com/apache/luovell") {
+            $failures += "$($package.Id): project URL must point to apache/luovell"
+        }
+
+        if ($package.RepositoryUrl -ne "https://github.com/apache/luovell") {
+            $failures += "$($package.Id): repository URL must point to apache/luovell"
+        }
+
+        if ($package.Copyright -ne "Copyright 2021-2026 The Apache Software Foundation") {
+            $failures += "$($package.Id): copyright must identify The Apache Software Foundation"
         }
     }
 
     if ($failures.Count -gt 0) {
         # One line per package: PowerShell would fold a multi-line exception message into one paragraph.
-        Write-Host "Packages without the required licensing files:"
+        Write-Host "Package compliance failures:"
         foreach ($failure in $failures) {
             Write-Host "  $failure"
         }
 
-        throw "$($failures.Count) package(s) are missing LICENSE or NOTICE"
+        throw "$($failures.Count) package compliance failure(s) detected"
     }
 
     # What every package must be. One table, so an intended change to the package graph is one edit here.
@@ -484,13 +570,48 @@ try {
         }
     }
 
+    foreach ($package in $packages) {
+        $missing = @(Get-MissingLegalFiles $package.Path)
+        if ($missing.Count -gt 0) {
+            $failures += "$($package.Id): missing $($missing -join ', ')"
+        }
+        Assert-LegalFileContents $package.Path $package.Id
+
+        if ($package.Version -notmatch "incubating" -or
+            (Split-Path $package.Path -Leaf) -notmatch "incubating") {
+            $failures += "$($package.Id): package version and file name must contain 'incubating'"
+        }
+        if ($package.Authors -ne "The Apache Software Foundation") {
+            $failures += "$($package.Id): authors must be 'The Apache Software Foundation'"
+        }
+        if ($package.ProjectUrl -ne "https://github.com/apache/luovell") {
+            $failures += "$($package.Id): project URL must point to apache/luovell"
+        }
+        if ($package.RepositoryUrl -ne "https://github.com/apache/luovell") {
+            $failures += "$($package.Id): repository URL must point to apache/luovell"
+        }
+        if ($package.Copyright -ne "Copyright 2021-2026 The Apache Software Foundation") {
+            $failures += "$($package.Id): copyright must identify The Apache Software Foundation"
+        }
+    }
+
+    $releaseVersions = @(
+        $packages |
+            Where-Object { $_.Id -like "Apache.Luovell*" } |
+            ForEach-Object Version |
+            Sort-Object -Unique
+    )
+    if ($releaseVersions.Count -ne 1) {
+        $failures += "all Apache.Luovell packages must use one release version. Found: $($releaseVersions -join ', ')"
+    }
+
     if ($failures.Count -gt 0) {
-        Write-Host "Packages with an unexpected payload or unexpected dependencies:"
+        Write-Host "Package compliance failures:"
         foreach ($failure in $failures) {
             Write-Host "  $failure"
         }
 
-        throw "$($failures.Count) payload or dependency problem(s)"
+        throw "$($failures.Count) package compliance failure(s) detected"
     }
 }
 finally {
@@ -498,4 +619,5 @@ finally {
 }
 
 Write-Host "Verified package assembly payloads and dependencies"
-Write-Host "Verified LICENSE and NOTICE in $(@($packages).Count) packages"
+Write-Host "Verified LICENSE, NOTICE, and DISCLAIMER-WIP in $(@($packages).Count) packages"
+Write-Host "Verified incubating versions and ASF package metadata in $(@($packages).Count) packages"

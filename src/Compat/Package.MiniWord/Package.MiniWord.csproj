@@ -2,8 +2,8 @@
 
     <PropertyGroup>
         <PackageId>MiniWord</PackageId>
-        <Version>0.9.3-preview.1</Version>
-        <Title>MiniWord</Title>
+        <Version>0.9.4-preview.2-incubating</Version>
+        <Title>MiniWord compatibility package (incubating)</Title>
         <PackageTags>dotnet;word;docx;template;openxml;luovell;</PackageTags>
         <Description>MiniWord compatibility package. Not recommended for new projects and may be removed in a future release. Install Apache.Luovell instead.</Description>
         <IncludeBuildOutput>false</IncludeBuildOutput>

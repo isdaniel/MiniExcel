@@ -11,24 +11,9 @@ policy. For example, releases may have incomplete or un-reviewed licensing
 conditions. What follows is a list of issues the project is currently aware of
 (this list is likely to be incomplete):
 
- - One source file is wholly derived from MIT-licensed code and does not carry
-   the ASF source header. The PMC has not yet decided how it is to be
-   treated.
-     src/Excel/MiniExcel.OpenXml/Utils/OpenXmlNumberFormatHelper.cs (ExcelNumberFormat)
-
- - The license texts of the MIT-licensed code that this repository bundles
-   (ExcelDataReader, ClosedXML and the Bootstrap files of the Blazor sample) are
-   not yet appended to LICENSE.
-
- - The origin and license of the test fixtures in tests/data and
-   tests/MiniWord.Tests/TestData, and of the images in the repository, have not
+ - Remaining XLSX files under tests/data/xlsx were re-saved from existing
+   historical test fixtures. Their original provenance and licensing have not
    been reviewed.
-
- - Some files in samples/MiniExcel.Samples.Blazor may originate from the
-   ASP.NET Core Blazor project template. Their attribution has not been
-   reviewed.
-
- - The licenses of transitive dependencies have not been audited.
 
 If you are planning to incorporate this work into your product/project, please
 be aware that you will need to conduct a thorough licensing review to determine

@@ -1,4 +1,4 @@
-// Licensed to the Apache Software Foundation (ASF) under one
+﻿// Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
 // regarding copyright ownership.  The ASF licenses this file
@@ -310,17 +310,17 @@ public class MiniExcelGiteeIssuesTests
 
         List<dynamic> list1 =
         [
-            new { Name = "github", Image = File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png")) },
-            new { Name = "google", Image = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")) },
-            new { Name = "microsoft", Image = File.ReadAllBytes(PathHelper.GetFile("images/microsoft_logo.png")) },
-            new { Name = "reddit", Image = File.ReadAllBytes(PathHelper.GetFile("images/reddit_logo.png")) },
-            new { Name = "stackoverflow", Image = File.ReadAllBytes(PathHelper.GetFile("images/stackoverflow_logo.png")) }
+            new { Name = "github", Image = File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png")) },
+            new { Name = "google", Image = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")) },
+            new { Name = "microsoft", Image = File.ReadAllBytes(PathHelper.GetFile("images/test-image-green.png")) },
+            new { Name = "reddit", Image = File.ReadAllBytes(PathHelper.GetFile("images/test-image-gold.png")) },
+            new { Name = "stackoverflow", Image = File.ReadAllBytes(PathHelper.GetFile("images/test-image-purple.png")) }
         ];
 
         List<dynamic> list2 =
         [
-            new { Id = 1, Name = "github", Image = File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png")) },
-            new { Id = 2, Name = "google", Image = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")) }
+            new { Id = 1, Name = "github", Image = File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png")) },
+            new { Id = 2, Name = "google", Image = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")) }
         ];
 
         var sheets = new Dictionary<string, object>

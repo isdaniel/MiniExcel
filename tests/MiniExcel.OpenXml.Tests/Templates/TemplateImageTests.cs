@@ -1,4 +1,4 @@
-// Licensed to the Apache Software Foundation (ASF) under one
+﻿// Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
 // regarding copyright ownership.  The ASF licenses this file
@@ -121,7 +121,7 @@ public class TemplateImageTests(ITestOutputHelper output)
         return ((long)ext.Attribute("cx")!, (long)ext.Attribute("cy")!);
     }
 
-    private static byte[] OtherPng() => File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png"));
+    private static byte[] OtherPng() => File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png"));
 
     /// <summary>
     /// Builds a large, unique image payload whose magic bytes classify it as a PNG. The size makes a

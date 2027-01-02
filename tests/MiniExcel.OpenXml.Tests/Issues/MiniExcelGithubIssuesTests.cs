@@ -1,4 +1,4 @@
-// Licensed to the Apache Software Foundation (ASF) under one
+﻿// Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
 // regarding copyright ownership.  The ASF licenses this file
@@ -757,13 +757,13 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
         [
             new()
             {
-                ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png")),
+                ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png")),
                 SheetName = null, // default null is first sheet
                 CellAddress = "C3", // required
             },
             new()
             {
-                ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")),
+                ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")),
                 PictureType = "image/png", // default PictureType = image/png
                 SheetName = "Demo",
                 CellAddress = "C9", // required
@@ -1204,8 +1204,9 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
         using var path = AutoDeletingPath.Create(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.xlsm"));
         Assert.Throws<NotSupportedException>(() =>  _excelExporter.Export(path.ToString(), new[] { new { V = "A1" }, new { V = "A2" } }));
 
-        var path1 = PathHelper.GetFile("xlsx/TestIssue227.xlsm");
-        var rows1 = _excelImporter.Query<UserAccount>(path1).ToList();
+        using var input = AutoDeletingPath.Create(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.xlsm"));
+        CreateUserAccountMacroFixture(input.ToString());
+        var rows1 = _excelImporter.Query<UserAccount>(input.ToString()).ToList();
         Assert.Equal(100, rows1.Count);
 
         Assert.Equal(Guid.Parse("78DE23D2-DCB6-BD3D-EC67-C112BBC322A2"), rows1[0].ID);
@@ -1216,7 +1217,7 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
         Assert.Equal(5019.12m, rows1[0].Points);
         Assert.Equal(1, rows1[0].IgnoredProperty);
 
-        using var stream = File.OpenRead(path1);
+        using var stream = File.OpenRead(input.ToString());
         var rows2 = _excelImporter.Query<UserAccount>(stream).ToList();
         Assert.Equal(100, rows2.Count);
 
@@ -1447,11 +1448,41 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
     [Fact]
     public void Issue242()
     {
-        var path = PathHelper.GetFile("xls/TestIssue242.xls");
-        Assert.Throws<InvalidDataException>(() => _excelImporter.Query(path).ToList());
+        using var file = AutoDeletingPath.Create(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.xls"));
+        WorkbookFixture.WriteLegacyOleHeader(file.FilePath);
+        Assert.Equal(
+            [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1],
+            File.ReadAllBytes(file.FilePath).Take(8));
+        Assert.Throws<InvalidDataException>(() => _excelImporter.Query(file.ToString()).ToList());
 
-        using var stream = File.OpenRead(path);
+        using var stream = File.OpenRead(file.ToString());
         Assert.Throws<InvalidDataException>(() => _excelImporter.Query(stream).ToList());
+    }
+
+    private static void CreateUserAccountMacroFixture(string path)
+    {
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.AddWorksheet();
+        string[] headers = ["ID", "Name", "BoD", "Age", "VIP", "Mail", "Points", "IgnoredProperty"];
+        for (var column = 0; column < headers.Length; column++)
+            sheet.Cell(1, column + 1).Value = headers[column];
+
+        for (var row = 2; row <= 101; row++)
+        {
+            var account = row - 2;
+            sheet.Cell(row, 1).Value = account == 0
+                ? "78DE23D2-DCB6-BD3D-EC67-C112BBC322A2"
+                : Guid.NewGuid().ToString();
+            sheet.Cell(row, 2).Value = account == 0 ? "Wade" : $"User{account}";
+            sheet.Cell(row, 3).Value = account == 0 ? "27/09/2020" : "01/01/2000";
+            sheet.Cell(row, 4).Value = account == 0 ? 36 : account;
+            sheet.Cell(row, 5).Value = account != 0;
+            sheet.Cell(row, 6).Value = account == 0 ? "wade@example.test" : $"user{account}@example.test";
+            sheet.Cell(row, 7).Value = account == 0 ? 5019.12 : account;
+            sheet.Cell(row, 8).Value = 1;
+        }
+
+        workbook.SaveAs(path);
     }
 
     // SaveAsByTemplate support DateTime custom format
@@ -1516,8 +1547,38 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
     [Fact]
     public void TestIssue267()
     {
-        var path = PathHelper.GetFile("/xlsx/TestIssue267.xlsx");
-        var row = _excelImporter.Query(path).SingleOrDefault();
+        using var file = AutoDeletingPath.Create();
+        using (var workbook = new XLWorkbook())
+        {
+            var sheet = workbook.AddWorksheet();
+            sheet.Cell("A1").Value = 10618;
+            sheet.Cell("B1").Value = "2021-02-23";
+            sheet.Cell("C1").Value = 43.199999999999996;
+            sheet.Cell("C1").Style.NumberFormat.Format = "#,##0.000_);[Red]\\(#,##0.000\\)";
+            sheet.Cell("D1").Value = 1.2;
+            sheet.Cell("D1").Style.NumberFormat.Format = "#,##0.000_);[Red]\\(#,##0.000\\)";
+            sheet.Cell("E1").Value = new DateTime(2021, 7, 5);
+            sheet.Cell("F1").Value = new DateTime(2021, 7, 5, 15, 2, 46);
+            workbook.SaveAs(file.ToString());
+        }
+        using (var archive = ZipFile.Open(file.ToString(), ZipArchiveMode.Update))
+        {
+            var entry = archive.GetEntry("xl/worksheets/sheet1.xml")!;
+            using var reader = new StreamReader(entry.Open());
+            var xml = reader.ReadToEnd();
+            reader.Dispose();
+            entry.Delete();
+            XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            var document = XDocument.Parse(xml);
+            document.Descendants(main + "c")
+                .Single(cell => (string?)cell.Attribute("r") == "C1")
+                .Element(main + "v")!
+                .Value = "43.199999999999996";
+            using var writer = new StreamWriter(archive.CreateEntry(entry.FullName).Open());
+            writer.Write(document.ToString(System.Xml.Linq.SaveOptions.DisableFormatting));
+        }
+
+        var row = _excelImporter.Query(file.ToString()).SingleOrDefault();
         Assert.Equal(10618, row!.A);
         Assert.Equal("2021-02-23", row.B);
         Assert.Equal(43.199999999999996, row.C);
@@ -1604,8 +1665,12 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
     [Fact]
     public void TestIssue272()
     {
-        var path = PathHelper.GetFile("/xlsx/TestIssue272.xlsx");
-        Assert.Throws<InvalidDataException>(() => _excelImporter.Query(path).ToList());
+        using var file = AutoDeletingPath.Create();
+        WorkbookFixture.WriteLegacyOleHeader(file.FilePath);
+        Assert.Equal(
+            [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1],
+            File.ReadAllBytes(file.FilePath).Take(8));
+        Assert.Throws<InvalidDataException>(() => _excelImporter.Query(file.ToString()).ToList());
     }
 
     // Support column width attribute - https://github.com/mini-software/MiniExcel/issues/280
@@ -1837,11 +1902,11 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
 
         var value = new[]
         {
-            new { Name="github", Image=File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png"))},
-            new { Name="google", Image=File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png"))},
-            new { Name="microsoft", Image=File.ReadAllBytes(PathHelper.GetFile("images/microsoft_logo.png"))},
-            new { Name="reddit", Image=File.ReadAllBytes(PathHelper.GetFile("images/reddit_logo.png"))},
-            new { Name="stackoverflow", Image=File.ReadAllBytes(PathHelper.GetFile("images/stackoverflow_logo.png"))},
+            new { Name="github", Image=File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png"))},
+            new { Name="google", Image=File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png"))},
+            new { Name="microsoft", Image=File.ReadAllBytes(PathHelper.GetFile("images/test-image-green.png"))},
+            new { Name="reddit", Image=File.ReadAllBytes(PathHelper.GetFile("images/test-image-gold.png"))},
+            new { Name="stackoverflow", Image=File.ReadAllBytes(PathHelper.GetFile("images/test-image-purple.png"))},
         };
         _excelExporter.Export(filePath, value);
 
@@ -1929,7 +1994,7 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
     [Fact]
     public void TestIssue318()
     {
-        var imageByte = File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png"));
+        var imageByte = File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png"));
         using var path = AutoDeletingPath.Create();
         var value = new[]
         {
@@ -1940,7 +2005,7 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
 
         // import to byte[]
         {
-            const string expectedBase64 = "iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAIAAAD9b0jDAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAEXRFWHRTb2Z0d2FyZQBTbmlwYXN0ZV0Xzt0AAALNSURBVEiJ7ZVLTBNBGMdndrfdIofy0ERbCgcFeYRuCy2JGOPNRA9qeIZS6YEEogQj0YMmGOqDSATxQaLRxKtRID4SgjGelUBpaQvGZ7kpII8aWtjd2dkdDxsJoS1pIh6M/k+z8833m/3+8+0OJISArRa15cT/0D8CZTYPe32+Zy+GxjzjMzOzAACDYafdZquqOG7hzJtkwUQthRC6cavv0eN+QRTBujUQQp1OV1dbffZMq1arTRaqKIok4eZTrSNjHqIo6gIIIQBgbQwpal+Z/f7dPo2GoaiNHtJut3vjPhBe7+kdfvW61Mq1nGyaX1xYjkRzsk2Z6Rm8IOTvzWs73SLwwqjHK4jCgf3lcV6VxGgiECji7AXm0gvtHYQQnue/zy8ghCRJWlxaWuV5Qsilq9cKzLYiiz04ORVLiHP6A4NPRQlhjLWsVpZlnU63Y3umRqNhGCYjPV3HsrIsMwyDsYQQejIwGEuIA/WMT1AAaDSahnoHTdPKL1vXPKVp2umoZVkWAOj1+ZOCzs7NKYTo9XqjYRcAgKIo9ZRUu9VxltGYZTQAAL5+m0kKijEmAPCrqyJCcRuOECKI4lL4ByEEYykpaE62iQIgurLi9wchhLIsry8fYwwh9PomwuEwACDbZEoKauHMgKJSU1PbOy6Hpqdpml5fPsMwn7+EOru6IYQAghKrJSloTVUFURSX02G3lRw+WulqbA4EJ9XQh4+f2s6dr65zhkLTEEIKwtqaylhCnG/fauFO1Nfde/Bw6Hm/0WiYevc+LU2vhlK2pQwNvwQAsCwrYexyOrji4lhCnOaXZRljXONoOHTk2Ju3I/5AcC3EC0JZ+cE9Bea8IqursUkUker4BsWBqpIk6aL7Sm4htzvfvByJqJORaDS3kMsvLuns6kYIJcpNCFU17pvouXlHEET1URDEnt7bo2OezbMS/vp+R3/PdfKPQ38Ccg0E/CDcpY8AAAAASUVORK5CYII=";
+            var expectedBase64 = Convert.ToBase64String(imageByte);
             var rows = _excelImporter.Query(path.ToString(), true).ToList();
             var actulBase64 = Convert.ToBase64String((byte[])rows[0].Image);
             Assert.Equal(expectedBase64, actulBase64);
@@ -2466,7 +2531,24 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
     [Fact]
     public void Issue459()
     {
-        var template = PathHelper.GetFile("xlsx/TestIssue459.xlsx");
+        using var template = AutoDeletingPath.Create();
+        using (var workbook = new XLWorkbook())
+        {
+            var sheet = workbook.AddWorksheet();
+            sheet.Cell("A1").Value = "{{title}}";
+            sheet.Cell("A2").Value = "Managers";
+            sheet.Cell("B2").Value = "name";
+            sheet.Cell("C2").Value = "department";
+            sheet.Cell("B3").Value = "{{managers.name}}";
+            sheet.Cell("C3").Value = "{{managers.department}}";
+            sheet.Cell("A4").Value = "Employees";
+            sheet.Cell("B4").Value = "name";
+            sheet.Cell("C4").Value = "department";
+            sheet.Cell("B5").Value = "{{employees.name}}";
+            sheet.Cell("C5").Value = "{{employees.department}}";
+            sheet.Range("A1:C1").Merge();
+            workbook.SaveAs(template.ToString());
+        }
         using var ms = new MemoryStream();
         var values = new
         {
@@ -2485,7 +2567,7 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
             }
         };
 
-         _excelTemplater.FillTemplate(ms, template, values);
+         _excelTemplater.FillTemplate(ms, template.ToString(), values);
     }
 
     [Fact]
@@ -2823,9 +2905,30 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
     [Fact]
     public void Issue_732_First_Sheet_Active()
     {
-        var path1 = PathHelper.GetFile("xlsx/TestIssue732_1.xlsx");
-        var path2 = PathHelper.GetFile("xlsx/TestIssue732_2.xlsx");
-        var path3 = PathHelper.GetFile("xlsx/TestIssue732_3.xlsx");
+        using var file1 = AutoDeletingPath.Create();
+        using var file2 = AutoDeletingPath.Create();
+        using var file3 = AutoDeletingPath.Create();
+        using (var workbook = new XLWorkbook())
+        {
+            workbook.AddWorksheet("One");
+            workbook.AddWorksheet("Two").SetTabActive(false);
+            workbook.SaveAs(file1.ToString());
+        }
+        using (var workbook = new XLWorkbook())
+        {
+            workbook.AddWorksheet("One");
+            workbook.AddWorksheet("Two").SetTabActive();
+            workbook.SaveAs(file2.ToString());
+        }
+        using (var workbook = new XLWorkbook())
+        {
+            workbook.AddWorksheet("Only");
+            workbook.SaveAs(file3.ToString());
+        }
+
+        var path1 = file1.ToString();
+        var path2 = file2.ToString();
+        var path3 = file3.ToString();
 
         var info1 = _excelImporter.GetSheetInformations(path1);
         var info2 = _excelImporter.GetSheetInformations(path2);
@@ -2969,13 +3072,25 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
     [Fact]
     public void TestIssue772()
     {
-        var path = PathHelper.GetFile("xlsx/TestIssue772.xlsx");
-        var testValue = _excelImporter.Query(path, sheetName: "Supply plan(daily)", startCell: "A1")
+        using var file = AutoDeletingPath.Create();
+        WorkbookFixture.CreateDuplicateNumberFormat(file.FilePath);
+        using (var archive = ZipFile.OpenRead(file.FilePath))
+        {
+            using var reader = new StreamReader(archive.GetEntry("xl/styles.xml")!.Open());
+            XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            var formats = XDocument.Parse(reader.ReadToEnd())
+                .Descendants(main + "numFmt")
+                .Where(format => (int?)format.Attribute("numFmtId") == 164)
+                .ToList();
+            Assert.Equal(2, formats.Count);
+        }
+
+        var testValue = _excelImporter.Query(file.FilePath, sheetName: "SyntheticPlan", startCell: "A1")
             .Skip(19)
             .First().C
             .ToString();
 
-        Assert.Equal("01108083-1Delta", testValue);
+        Assert.Equal("synthetic-772", testValue);
     }
 
     [Fact]
@@ -3038,13 +3153,13 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
         [
             new()
            {
-               ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png")),
+               ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png")),
                SheetName = null, // default null is first sheet  
                CellAddress = "C3", // required  
            },
            new()
            {
-               ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")),
+               ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")),
                PictureType = "image/png", // default PictureType = image/png  
                SheetName = "Demo",
                CellAddress = "C9", // required  
@@ -3053,7 +3168,7 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
            },
            new()
            {
-               ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")),
+               ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")),
                PictureType = "image/png", // default PictureType = image/png  
                SheetName = "Demo",
                CellAddress = "E9", // required  
@@ -3080,13 +3195,13 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
         [
             new()
             {
-                ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png")),
+                ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png")),
                 SheetName = null, // default null is first sheet  
                 CellAddress = "C3", // required  
             },
             new()
             {
-                ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")),
+                ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")),
                 PictureType = "image/png", // default PictureType = image/png  
                 SheetName = "Demo",
                 CellAddress = "C9", // required  
@@ -3095,7 +3210,7 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
             },
             new()
             {
-                ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")),
+                ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")),
                 PictureType = "image/png", // default PictureType = image/png  
                 SheetName = "Demo",
                 CellAddress = "E9", // required  
@@ -3124,14 +3239,14 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
             [
                 new()
                 {
-                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png")),
+                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png")),
                     SheetName = null, // default null is first sheet  
                     CellAddress = "C3", // required  
                 },
                 
                 new()
                 {
-                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")),
+                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")),
                     PictureType = "image/png", // default PictureType = image/png  
                     SheetName = "Demo",
                     CellAddress = "C9", // required  
@@ -3141,7 +3256,7 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
                 
                 new()
                 {
-                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")),
+                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")),
                     PictureType = "image/png", // default PictureType = image/png  
                     SheetName = "Demo",
                     CellAddress = "E9", // required  
@@ -3162,14 +3277,14 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
             [
                 new()
                 {
-                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png")),
+                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png")),
                     SheetName = null, // default null is first sheet  
                     CellAddress = "D3", // required  
                 },
                 
                 new()
                 {
-                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")),
+                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")),
                     PictureType = "image/png", // default PictureType = image/png  
                     SheetName = "Demo",
                     CellAddress = "D9", // required  
@@ -3179,7 +3294,7 @@ public class MiniExcelGithubIssuesTests(ITestOutputHelper output)
                 
                 new()
                 {
-                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")),
+                    ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")),
                     PictureType = "image/png", // default PictureType = image/png  
                     SheetName = "Demo",
                     CellAddress = "F9", // required  

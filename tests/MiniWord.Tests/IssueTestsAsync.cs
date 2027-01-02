@@ -19,6 +19,7 @@ using Apache.Luovell;
 using MiniWordEngine = Apache.Luovell.MiniWord;
 using System;
 using System.Collections.Generic;
+using System.Xml.Linq;
 using Xunit;
 using System.Dynamic;
 
@@ -103,6 +104,17 @@ namespace MiniWordTests
                 var xml = Helpers.GetZipFileContent(path, "word/document.xml");
                 Assert.Contains(@"Test", xml);
                 Assert.Contains(@"Test2", xml);
+                XNamespace word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+                var testRuns = XDocument.Parse(xml)
+                    .Descendants(word + "r")
+                    .Where(run => run.Elements(word + "t").Any(text => text.Value == "Test"))
+                    .ToArray();
+                Assert.Collection(
+                    testRuns,
+                    run => Assert.Null(run.Element(word + "rPr")?.Element(word + "color")),
+                    run => Assert.Equal(
+                        "FF0000",
+                        run.Element(word + "rPr")?.Element(word + "color")?.Attribute(word + "val")?.Value));
             }
 
             {

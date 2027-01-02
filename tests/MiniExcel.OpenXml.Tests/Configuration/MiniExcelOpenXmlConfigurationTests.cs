@@ -1,4 +1,4 @@
-// Licensed to the Apache Software Foundation (ASF) under one
+﻿// Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
 // regarding copyright ownership.  The ASF licenses this file
@@ -29,10 +29,10 @@ public class MiniExcelOpenXmlConfigurationTest
     {
         ImgExportTestDto[] value =
         [
-            new() { Name = "github", Img = await File.ReadAllBytesAsync(PathHelper.GetFile("images/github_logo.png")) },
-            new() { Name = "google", Img = await File.ReadAllBytesAsync(PathHelper.GetFile("images/google_logo.png")) },
-            new() { Name = "microsoft", Img = await File.ReadAllBytesAsync(PathHelper.GetFile("images/microsoft_logo.png")) },
-            new() { Name = "reddit", Img = await File.ReadAllBytesAsync(PathHelper.GetFile("images/reddit_logo.png")) },
+            new() { Name = "github", Img = await File.ReadAllBytesAsync(PathHelper.GetFile("images/test-image-red.png")) },
+            new() { Name = "google", Img = await File.ReadAllBytesAsync(PathHelper.GetFile("images/test-image-blue.png")) },
+            new() { Name = "microsoft", Img = await File.ReadAllBytesAsync(PathHelper.GetFile("images/test-image-green.png")) },
+            new() { Name = "reddit", Img = await File.ReadAllBytesAsync(PathHelper.GetFile("images/test-image-gold.png")) },
         ];
 
         using var path = AutoDeletingPath.Create();

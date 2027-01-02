@@ -2,8 +2,8 @@
 
     <PropertyGroup>
         <PackageId>MiniPdf</PackageId>
-        <Version>0.43.3-preview.1</Version>
-        <Title>MiniPdf</Title>
+        <Version>0.43.4-preview.2-incubating</Version>
+        <Title>MiniPdf compatibility package (incubating)</Title>
         <PackageTags>dotnet;pdf;excel;word;powerpoint;converter;luovell;</PackageTags>
         <Description>MiniPdf compatibility package. Not recommended for new projects and may be removed in a future release. Install Apache.Luovell instead.</Description>
         <IncludeBuildOutput>false</IncludeBuildOutput>

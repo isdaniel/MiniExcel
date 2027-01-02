@@ -133,8 +133,9 @@ public class Issue1622Tests
     [Fact]
     public void GetSheetDimensions_ReadsSingleCellReferenceOtherThanA1()
     {
-        // the only cell of this sheet is C2 and its dimension is <dimension ref="C2"/>
-        var path = PathHelper.GetFile("xlsx/TestDimensionC3.xlsx");
+        using var file = AutoDeletingPath.Create();
+        WorkbookFixture.CreateSingleCellDimension(file.ToString());
+        var path = file.ToString();
         Assert.Equal("C2", SheetHelper.GetFirstSheetDimensionRefValue(path));
 
         var dimensions = _excelImporter.GetSheetDimensions(path);
@@ -147,7 +148,9 @@ public class Issue1622Tests
     [Fact]
     public async Task GetSheetDimensionsAsync_ReadsSingleCellReferenceOtherThanA1()
     {
-        var path = PathHelper.GetFile("xlsx/TestDimensionC3.xlsx");
+        using var file = AutoDeletingPath.Create();
+        WorkbookFixture.CreateSingleCellDimension(file.ToString());
+        var path = file.ToString();
         Assert.Equal("C2", SheetHelper.GetFirstSheetDimensionRefValue(path));
 
         var dimensions = await _excelImporter.GetSheetDimensionsAsync(path);

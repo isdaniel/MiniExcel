@@ -1,4 +1,4 @@
-<!--
+﻿<!--
   Licensed to the Apache Software Foundation (ASF) under one
   or more contributor license agreements.  See the NOTICE file
   distributed with this work for additional information
@@ -761,10 +761,10 @@ lv.SaveAs(path, value, configuration: config);
 ```csharp
 var value = new[] 
 {
-    new { Name = "github", Image = File.ReadAllBytes("images/github_logo.png") },
-    new { Name = "google", Image = File.ReadAllBytes("images/google_logo.png") },
-    new { Name = "microsoft", Image = File.ReadAllBytes("images/microsoft_logo.png") },
-    new { Name = "reddit", Image = File.ReadAllBytes("images/reddit_logo.png") },
+    new { Name = "github", Image = File.ReadAllBytes("images/test-image-red.png") },
+    new { Name = "google", Image = File.ReadAllBytes("images/test-image-blue.png") },
+    new { Name = "microsoft", Image = File.ReadAllBytes("images/test-image-green.png") },
+    new { Name = "reddit", Image = File.ReadAllBytes("images/test-image-gold.png") },
     new { Name = "statck_overflow", Image = File.ReadAllBytes("images/statck_overflow_logo.png") }
 };
 lv.SaveAs(path, value);
@@ -1983,13 +1983,13 @@ MiniExcelPicture[] images =
 [
     new()
     {
-        ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png")),
+        ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png")),
         SheetName = null, // when null it will default to the first sheet
         CellAddress = "C3", // required
     },
     new()
     {
-        ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")),
+        ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")),
         PictureType = "image/png", // image/png is the default picture type
         SheetName = "Demo",
         CellAddress = "C9",

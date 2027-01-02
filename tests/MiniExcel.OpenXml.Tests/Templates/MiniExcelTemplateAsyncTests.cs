@@ -970,10 +970,10 @@ public class MiniExcelTemplateAsyncTests
     {
         MiniExcelPicture[] pictures = 
         [
-            new() { ImageBytes = await File.ReadAllBytesAsync(PathHelper.GetFile("images/github_logo.png")), CellAddress = "B2", HeightPx = 40, WidthPx = 40 },
-            new() { ImageBytes = await File.ReadAllBytesAsync(PathHelper.GetFile("images/google_logo.png")), CellAddress = "C3", HeightPx = 45, WidthPx = 45 },
-            new() { ImageBytes = await File.ReadAllBytesAsync(PathHelper.GetFile("images/microsoft_logo.png")), CellAddress = "D4", HeightPx = 50, WidthPx = 50 },
-            new() { ImageBytes = await File.ReadAllBytesAsync(PathHelper.GetFile("images/reddit_logo.png")), CellAddress = "E5", HeightPx = 55, WidthPx = 55 },
+            new() { ImageBytes = await File.ReadAllBytesAsync(PathHelper.GetFile("images/test-image-red.png")), CellAddress = "B2", HeightPx = 40, WidthPx = 40 },
+            new() { ImageBytes = await File.ReadAllBytesAsync(PathHelper.GetFile("images/test-image-blue.png")), CellAddress = "C3", HeightPx = 45, WidthPx = 45 },
+            new() { ImageBytes = await File.ReadAllBytesAsync(PathHelper.GetFile("images/test-image-green.png")), CellAddress = "D4", HeightPx = 50, WidthPx = 50 },
+            new() { ImageBytes = await File.ReadAllBytesAsync(PathHelper.GetFile("images/test-image-gold.png")), CellAddress = "E5", HeightPx = 55, WidthPx = 55 },
         ];
 
         using var path = AutoDeletingPath.Create();

@@ -912,8 +912,9 @@ public class MiniExcelGithubIssuesAsyncTests(ITestOutputHelper output)
         var xlsmPath = AutoDeletingPath.Create(Path.GetTempPath(), $"{Guid.NewGuid()}.xlsm");
         Assert.Throws<NotSupportedException>(() =>  _excelExporter.Export(xlsmPath.FilePath, new[] { new { V = "A1" }, new { V = "A2" } }));
 
-        var path = PathHelper.GetFile("xlsx/TestIssue227.xlsm");
-        var rows1 = await _excelImporter.QueryAsync<UserAccount>(path).ToListAsync();
+        using var input = AutoDeletingPath.Create(Path.GetTempPath(), $"{Guid.NewGuid()}.xlsm");
+        CreateUserAccountMacroFixture(input.FilePath);
+        var rows1 = await _excelImporter.QueryAsync<UserAccount>(input.FilePath).ToListAsync();
         Assert.Equal(100, rows1.Count);
 
         Assert.Equal(Guid.Parse("78DE23D2-DCB6-BD3D-EC67-C112BBC322A2"), rows1[0].ID);
@@ -925,7 +926,7 @@ public class MiniExcelGithubIssuesAsyncTests(ITestOutputHelper output)
         Assert.Equal(1, rows1[0].IgnoredProperty);
 
         
-        await using var stream = File.OpenRead(path);
+        await using var stream = File.OpenRead(input.FilePath);
         var rows2 = await _excelImporter.QueryAsync<UserAccount>(stream).ToListAsync();
         Assert.Equal(100, rows2.Count);
 
@@ -1148,11 +1149,42 @@ public class MiniExcelGithubIssuesAsyncTests(ITestOutputHelper output)
     [Fact]
     public async Task Issue242()
     {
-        var path = PathHelper.GetFile("xls/TestIssue242.xls");
-        await Assert.ThrowsAsync<InvalidDataException>(async () => _ = await _excelImporter.QueryAsync(path).ToListAsync());
+        using var file = AutoDeletingPath.Create(Path.GetTempPath(), $"{Guid.NewGuid()}.xls");
+        WorkbookFixture.WriteLegacyOleHeader(file.FilePath);
+        Assert.Equal(
+            [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1],
+            File.ReadAllBytes(file.FilePath).Take(8));
+        await Assert.ThrowsAsync<InvalidDataException>(
+            async () => _ = await _excelImporter.QueryAsync(file.FilePath).ToListAsync());
 
-        await using var stream = File.OpenRead(path);
+        await using var stream = File.OpenRead(file.FilePath);
         await Assert.ThrowsAsync<InvalidDataException>(async () => _ = await _excelImporter.QueryAsync(stream).ToListAsync());
+    }
+
+    private static void CreateUserAccountMacroFixture(string path)
+    {
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.AddWorksheet();
+        string[] headers = ["ID", "Name", "BoD", "Age", "VIP", "Mail", "Points", "IgnoredProperty"];
+        for (var column = 0; column < headers.Length; column++)
+            sheet.Cell(1, column + 1).Value = headers[column];
+
+        for (var row = 2; row <= 101; row++)
+        {
+            var account = row - 2;
+            sheet.Cell(row, 1).Value = account == 0
+                ? "78DE23D2-DCB6-BD3D-EC67-C112BBC322A2"
+                : Guid.NewGuid().ToString();
+            sheet.Cell(row, 2).Value = account == 0 ? "Wade" : $"User{account}";
+            sheet.Cell(row, 3).Value = account == 0 ? "27/09/2020" : "01/01/2000";
+            sheet.Cell(row, 4).Value = account == 0 ? 36 : account;
+            sheet.Cell(row, 5).Value = account != 0;
+            sheet.Cell(row, 6).Value = account == 0 ? "wade@example.test" : $"user{account}@example.test";
+            sheet.Cell(row, 7).Value = account == 0 ? 5019.12 : account;
+            sheet.Cell(row, 8).Value = 1;
+        }
+
+        workbook.SaveAs(path);
     }
 
     // SaveAsByTemplate support DateTime custom format

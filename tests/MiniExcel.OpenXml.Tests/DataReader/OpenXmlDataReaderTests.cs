@@ -56,8 +56,9 @@ public class OpenXmlDataReaderTests
     [Fact]
     public void GetDataReader_WithoutHeaderRow_ReturnsDataWithoutHeaders()
     {
-        var path = PathHelper.GetFile("xlsx/TestStrictOpenXml.xlsx");
-        using var stream = File.OpenRead(path);
+        using var path = AutoDeletingPath.Create();
+        WorkbookFixture.CreateStrict(path.FilePath);
+        using var stream = File.OpenRead(path.FilePath);
         using var reader = _excelImporter.GetDataReader(stream, hasHeaderRow: false);
         
         // First row should be headers when hasHeaderRow is false

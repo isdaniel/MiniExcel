@@ -2,19 +2,10 @@
 
     <PropertyGroup>
         <PackageId>MiniExcel</PackageId>
-        <Version>2.0.2-preview.2</Version>
-        <Title>MiniExcel</Title>
-        <Product>MiniExcel</Product>
-        <Company>Mini-Software</Company>
+        <Version>2.0.3-preview.3-incubating</Version>
+        <Title>MiniExcel compatibility package (incubating)</Title>
         <PackageTags>excel;xlsx;csv;micro-helper;mini;openxml;helper;</PackageTags>
         <Description>MiniExcel compatibility package. Not recommended for new projects and may be removed in a future release. Install Apache.Luovell instead.</Description>
-        <Authors>Wei Lin, Michele Bastione, PING-HSIU SHIH, Amos(izanhzh), eynarhaji, Mini-Software team</Authors>
-        <Copyright>Mini-Software, 2021 onwards</Copyright>
-        <PackageProjectUrl>https://github.com/mini-software/MiniExcel</PackageProjectUrl>
-        <RepositoryUrl>https://github.com/mini-software/MiniExcel</RepositoryUrl>
-        <RepositoryType>Github</RepositoryType>
-        <PackageReleaseNotes>https://github.com/mini-software/MiniExcel/tree/master/docs</PackageReleaseNotes>
-        <PackageIcon>icon.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <IncludeSymbols>false</IncludeSymbols>

@@ -35,6 +35,16 @@ When reporting a bug, include:
 - Expected and actual behavior
 - A minimal reproduction
 - Relevant logs or stack traces
+- Whether any attached file was created by you or obtained from another source
+- The license or permission that allows the project to retain and redistribute
+  the attachment
+- Whether the attachment contains confidential information, third-party images,
+  fonts, logos, or embedded media
+
+An issue attachment is not automatically accepted into the source tree. Minimize
+or redact it, and prefer a programmatically generated reproduction. Files with
+unclear ownership remain outside the source release and test fixture manifest
+until the PMC records the required rights evidence.
 
 Create or reference an issue before opening a pull request unless the change is
 purely editorial.
@@ -58,6 +68,8 @@ dotnet test Luovell.slnx --no-restore
 - Run the relevant build and tests before submitting
 - New source and documentation files carry the ASF license header (checked by CI)
 - Reference the related issue in the pull request description
+- Complete the licensing and provenance checklist for every new binary,
+  image, font, or Office fixture
 
 PRs targeting `master` have no fixed minimum approval count. Maintainers can
 request reviewers directly on GitHub and should seek review for high-impact

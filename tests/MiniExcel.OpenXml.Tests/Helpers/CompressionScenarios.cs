@@ -1,4 +1,4 @@
-// Licensed to the Apache Software Foundation (ASF) under one
+﻿// Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
 // regarding copyright ownership.  The ASF licenses this file
@@ -135,7 +135,7 @@ internal static class CompressionScenarios
 
     private static IEnumerable<CompressionRow> Rows(int count, Action? onSecondRow = null)
     {
-        var picture = File.ReadAllBytes(PathHelper.GetFile("images/github_logo.png"));
+        var picture = File.ReadAllBytes(PathHelper.GetFile("images/test-image-red.png"));
         for (var i = 1; i <= count; i++)
         {
             if (i == 2)

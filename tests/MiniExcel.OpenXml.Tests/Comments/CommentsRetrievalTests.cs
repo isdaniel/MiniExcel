@@ -26,7 +26,9 @@ public class CommentsRetrievalTests
     [Fact]
     public void SheetWithNotesAndCommentsWithRepliesTest()
     {
-        var commentSet = _excelImporter.RetrieveComments(PathHelper.GetFile("xlsx/TestCommentsAndNotes.xlsx"), "sheet1");
+        var path = CommentsFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
+        var commentSet = _excelImporter.RetrieveComments(path, "sheet1");
         var (firstComment, secondComment) = (commentSet.Comments[0], commentSet.Comments[1]);
         
         Assert.Equal("sheet1", commentSet.SheetName, ignoreCase: true);
@@ -80,7 +82,9 @@ public class CommentsRetrievalTests
     [Fact]
     public void SheetWithNotesAndCommentsWithoutRepliesTest()
     {
-        var commentSet = _excelImporter.RetrieveComments(PathHelper.GetFile("xlsx/TestCommentsAndNotes.xlsx"), "sheet2");
+        var path = CommentsFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
+        var commentSet = _excelImporter.RetrieveComments(path, "sheet2");
         var comment = commentSet.Comments[0];
         
         Assert.Equal("sheet2", commentSet.SheetName, ignoreCase: true);
@@ -107,7 +111,9 @@ public class CommentsRetrievalTests
     [Fact]
     public void SheetWithoutNotesNorCommentsTest()
     {
-        var commentSet = _excelImporter.RetrieveComments(PathHelper.GetFile("xlsx/TestCommentsAndNotes.xlsx"), "sheet3");
+        var path = CommentsFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
+        var commentSet = _excelImporter.RetrieveComments(path, "sheet3");
         Assert.Equal("sheet3", commentSet.SheetName, ignoreCase: true);
         Assert.Empty(commentSet.Comments);
         Assert.Empty(commentSet.Notes);
@@ -116,7 +122,9 @@ public class CommentsRetrievalTests
     [Fact]
     public void SheetWithResolvedThreadedCommentsTest()
     {
-        var commentSet = _excelImporter.RetrieveComments(PathHelper.GetFile("xlsx/TestCommentsAndNotes.xlsx"), "sheet4");
+        var path = CommentsFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
+        var commentSet = _excelImporter.RetrieveComments(path, "sheet4");
         var comment = commentSet.Comments[0];
 
         Assert.Single(commentSet.Comments);

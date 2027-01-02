@@ -1,4 +1,4 @@
-// Licensed to the Apache Software Foundation (ASF) under one
+﻿// Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
 // regarding copyright ownership.  The ASF licenses this file
@@ -486,7 +486,7 @@ public class MiniExcelOpenXmlChartSheetAsyncTests
     public async Task PictureWithoutASheetNameGoesOnTheFirstDataSheetAsync()
     {
         using var stream = await ExportChartFirstAsync("Data");
-        var picture = new MiniExcelPicture { ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/google_logo.png")), CellAddress = "C3" };
+        var picture = new MiniExcelPicture { ImageBytes = File.ReadAllBytes(PathHelper.GetFile("images/test-image-blue.png")), CellAddress = "C3" };
 
         await MiniExcelV2.Templaters.GetOpenXmlTemplater().AddPictureAsync(stream, images: picture);
 

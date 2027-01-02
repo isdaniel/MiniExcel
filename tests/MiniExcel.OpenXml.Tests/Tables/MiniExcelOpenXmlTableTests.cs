@@ -31,7 +31,8 @@ public class MiniExcelOpenXmlTableTests
     public void QueryTable_FromFilePath_ReturnsDynamicRows()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         
         // Act
         var rows = _excelImporter.QueryTable(path).ToList();
@@ -50,7 +51,8 @@ public class MiniExcelOpenXmlTableTests
     public void QueryTable_FromStream_ReturnsDynamicRows()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         using var stream = File.OpenRead(path);
         
         // Act
@@ -70,7 +72,8 @@ public class MiniExcelOpenXmlTableTests
     public void QueryTable_Generic_FromFilePath_ReturnsTypedRows()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         
         // Act
         var rows = _excelImporter.QueryTable<QueryTableTestModel>(path).ToList();
@@ -89,7 +92,8 @@ public class MiniExcelOpenXmlTableTests
     public void QueryTable_Generic_FromStream_ReturnsTypedRows()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         using var stream = File.OpenRead(path);
         
         // Act
@@ -109,7 +113,8 @@ public class MiniExcelOpenXmlTableTests
     public void QueryTable_MultipleTablesInSheet_ReturnsCorrectTableData()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         
         // Act
         var table1 = _excelImporter.QueryTable(path).ToList();
@@ -139,7 +144,8 @@ public class MiniExcelOpenXmlTableTests
     public void QueryTable_WithCustomSheetAndTableNames_ReturnsCorrectData()
     {
         // Arrange
-        var path = PathHelper.GetFile("xlsx/TestQueryTable.xlsx");
+        var path = TableFixture.Create();
+        using var cleanup = new FilePathCleanup(path);
         
         // Act
         var rows = _excelImporter.QueryTable(path, "CustomSheet", "CustomTable").ToList();

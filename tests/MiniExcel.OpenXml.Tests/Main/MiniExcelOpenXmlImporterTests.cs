@@ -16,6 +16,8 @@
 // under the License.
 
 using ExcelDataReader;
+using ClosedXML.Excel;
+using System.Text.RegularExpressions;
 using Apache.Luovell.Core.Exceptions;
 using Apache.Luovell.OpenXml.Tests.Utils;
 using Apache.Luovell.Tests.Common.Utils;
@@ -470,7 +472,31 @@ public class MiniExcelOpenXmlImporterTests(ITestOutputHelper output)
     [Fact]
     public void QuerySheetWithoutRAttribute()
     {
-        var path = PathHelper.GetFile("xlsx/TestWihoutRAttribute.xlsx");
+        using var file = AutoDeletingPath.Create();
+        using (var workbook = new XLWorkbook())
+        {
+            var sheet = workbook.AddWorksheet("mySheet");
+            sheet.Cell("A1").Value = 1;
+            sheet.Cell("A2").Value = 1;
+            sheet.Cell("B2").Value = "\"<>+}{\\nHello World";
+            sheet.Cell("C2").Value = true;
+            sheet.Cell("D2").Value = "2021-03-16T19:10:21";
+            sheet.Cell("E2").Value = 1;
+            workbook.SaveAs(file.ToString());
+        }
+
+        using (var archive = ZipFile.Open(file.ToString(), ZipArchiveMode.Update))
+        {
+            var entry = archive.GetEntry("xl/worksheets/sheet1.xml")!;
+            using var reader = new StreamReader(entry.Open());
+            var xml = reader.ReadToEnd();
+            reader.Dispose();
+            entry.Delete();
+            using var writer = new StreamWriter(archive.CreateEntry(entry.FullName).Open());
+            writer.Write(Regex.Replace(xml, " r=\"[A-Z]+[0-9]+\"", ""));
+        }
+
+        var path = file.ToString();
         using var stream = File.OpenRead(path);
         var rows = _excelImporter.Query(stream).ToList();
         var keys = (rows.First() as IDictionary<string, object>)!.Keys;
@@ -492,8 +518,9 @@ public class MiniExcelOpenXmlImporterTests(ITestOutputHelper output)
     [Fact]
     public void FixDimensionJustOneColumnParsingError_Test()
     {
-        var path = PathHelper.GetFile("xlsx/TestDimensionC3.xlsx");
-        using var stream = File.OpenRead(path);
+        using var file = AutoDeletingPath.Create();
+        WorkbookFixture.CreateSingleCellDimension(file.ToString());
+        using var stream = File.OpenRead(file.ToString());
         var rows = _excelImporter.Query(stream).ToList();
         var keys = ((IDictionary<string, object>)rows.First()).Keys;
         Assert.Equal(3, keys.Count);
@@ -543,11 +570,19 @@ public class MiniExcelOpenXmlImporterTests(ITestOutputHelper output)
     [Fact]
     public void TestStirctOpenXml()
     {
-        var path = PathHelper.GetFile("xlsx/TestStrictOpenXml.xlsx");
-        var columns = _excelImporter.GetColumnNames (path);
+        using var path = AutoDeletingPath.Create();
+        WorkbookFixture.CreateStrict(path.FilePath);
+        using (var archive = ZipFile.OpenRead(path.FilePath))
+        {
+            using var reader = new StreamReader(archive.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+            Assert.Contains(
+                "http://purl.oclc.org/ooxml/spreadsheetml/main",
+                reader.ReadToEnd());
+        }
+        var columns = _excelImporter.GetColumnNames(path.FilePath);
         Assert.Equal(["A", "B", "C"], columns);
 
-        var rows = _excelImporter.Query(path).ToList();
+        var rows = _excelImporter.Query(path.FilePath).ToList();
         Assert.Equal(rows[0].A, "title1");
         Assert.Equal(rows[0].B, "title2");
         Assert.Equal(rows[0].C, "title3");

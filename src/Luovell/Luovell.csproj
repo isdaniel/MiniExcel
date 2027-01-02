@@ -3,7 +3,6 @@
     <PropertyGroup>
         <TargetFrameworks>netstandard2.0;net8.0;net9.0;net10.0</TargetFrameworks>
         <PackageId>Apache.Luovell</PackageId>
-        <Version>0.1.1-incubating</Version>
         <Title>Apache Luovell (incubating)</Title>
         <Product>Apache Luovell (incubating)</Product>
         <Description>Apache Luovell (incubating) is a unified .NET document toolkit for spreadsheets, Word templates, and PDF generation and conversion.</Description>

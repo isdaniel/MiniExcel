@@ -1,3 +1,7 @@
+// Copyright (c) 2017 andersnm
+// SPDX-License-Identifier: MIT
+// Copied and modified from https://github.com/andersnm/ExcelNumberFormat
+
 namespace Apache.Luovell.OpenXml.Utils;
 
 /// <summary>

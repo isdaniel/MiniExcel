@@ -8,7 +8,8 @@
 	</PropertyGroup>
 
     <ItemGroup>
-        <None Update="TestTemplateComplex.xlsx">
+        <None Include="..\..\tests\data\xlsx\TestTemplateComplex.xlsx"
+              Link="TestTemplateComplex.xlsx">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
     </ItemGroup>

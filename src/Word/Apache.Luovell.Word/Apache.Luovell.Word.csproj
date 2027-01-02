@@ -3,7 +3,6 @@
     <PropertyGroup>
         <TargetFrameworks>netstandard2.0;net8.0;net9.0;net10.0</TargetFrameworks>
         <PackageId>Apache.Luovell.Word</PackageId>
-        <Version>0.1.0-incubating</Version>
         <Title>Apache Luovell Word (incubating)</Title>
         <Description>Apache Luovell (incubating) Word module: fills docx templates without COM or interop.</Description>
         <PackageTags>dotnet;word;docx;template;openxml;luovell;</PackageTags>

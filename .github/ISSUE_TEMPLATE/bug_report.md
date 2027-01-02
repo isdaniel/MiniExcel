@@ -31,5 +31,15 @@ If applicable, please upload:
 - The malformed result of the document you're tying to generate
 - The template document you're trying to fill
 
+By attaching a file, please confirm:
+
+- [ ] I created this file or I am authorized to submit it.
+- [ ] The file does not contain confidential, personal, or regulated data.
+- [ ] I identified third-party text, images, fonts, logos, or embedded media, and listed their sources and licenses below.
+- [ ] I grant the ASF permission to use this file under Apache-2.0 in tests, documentation, and releases after the project accepts it.
+- [ ] A maintainer may recreate the reproduction without using this file; the attached original is only for diagnosis unless these checks are satisfied.
+
+Attachment source, license, and third-party content:
+
 ## Additional Context
 Include here any extra info, diagrams, or links.

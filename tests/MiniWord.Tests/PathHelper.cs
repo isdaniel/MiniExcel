@@ -21,6 +21,9 @@ namespace MiniWordTests
     {
         public static string GetFile(string fileName, string folderName = "docx")
         {
+            if (WordFixture.FileNames.Contains(fileName, StringComparer.Ordinal))
+                return WordFixture.Create(fileName);
+
             return Path.Combine(
                 AppContext.BaseDirectory,
                 "TestData",
