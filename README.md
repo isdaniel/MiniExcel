@@ -491,7 +491,16 @@ If the SharedStrings file size exceeds 5 MB, the Excel module uses a local disk 
 E.g: on the file [10x100000.xlsx](https://github.com/MiniExcel/MiniExcel/files/8403819/NotDuplicateSharedStrings_10x100000.xlsx) (one million rows of data), when disabling the disk cache the maximum memory usage is 195 MB, but with disk cache enabled only 65 MB of memory are used. 
 > Note: this optimization is not without cost. In the above example it increased reading times from 7 seconds to 27 seconds roughly.
 
-With the disk cache, a 64-bit process maps the temporary files into memory when `SharedStringCachePath` is on a local fixed or RAM drive, which makes reading much faster. On network and removable drives, on file systems of an unknown type, in 32-bit processes, and where mapping fails, the files are read as before. An I/O error while reading mapped memory cannot be caught and ends the process. On Windows the files are also not mapped when a folder on the way to the directory is a link or a mount point, which can lead elsewhere. A drive that is reported as local can still be backed by a network, as some cloud and iSCSI disks are; there `EnableSharedStringCache = false` avoids mapping, at the cost of memory.
+With the disk cache, a 64-bit process maps the temporary files into memory when `SharedStringCachePath` is on a local fixed or RAM drive, which makes reading much faster. On network and removable drives, on file systems of an unknown type, in 32-bit processes, and where mapping fails, the files are read as before. An I/O error while reading mapped memory cannot be caught and ends the process. On Windows the files are also not mapped when a folder on the way to the directory is a link or a mount point, which can lead elsewhere. A drive that is reported as local can still be backed by a network, as some cloud and iSCSI disks are. There you can turn mapping off and keep the disk cache:
+
+```csharp
+var config = new OpenXmlConfiguration
+{
+    EnableSharedStringCacheMemoryMapping = false
+};
+
+lv.Query(path, configuration: config);
+```
 
 If you prefer you can disable the disk cache with the following code:
 

@@ -17,6 +17,7 @@
 
 using System.IO.MemoryMappedFiles;
 using System.Security;
+using Apache.Luovell.OpenXml.Reader;
 using ClosedXML.Excel;
 
 namespace Apache.Luovell.OpenXml.Tests.Utils;
@@ -95,28 +96,46 @@ public class SharedStringsDiskCacheTests
         Assert.Equal(useMemoryMapping ? 6 : 0, cache.OpenMappingHandles);
     }
 
-    // Also what checks the drive detection on the machine, such as the Linux CI runner.
-    // It fails where the temporary directory is on a network drive.
     [Fact]
-    public void MapsTheFilesByDefaultInA64BitProcess()
+    public void MapsTheFilesByDefaultWhereTheTemporaryDirectoryAllowsIt()
     {
+        var allowed = TemporaryDirectoryAllowsMapping();
+        // A CI runner has a local temporary directory, so there this also shows that its drive is detected as such
+        if (Environment.GetEnvironmentVariable("CI") == "true")
+            Assert.Equal(Environment.Is64BitProcess, allowed);
+
         using var cache = new SharedStringsDiskCache(Path.GetTempPath());
         cache[0] = "value";
 
         Assert.Equal("value", cache[0]);
-        Assert.Equal(Environment.Is64BitProcess ? 6 : 0, cache.OpenMappingHandles);
+        Assert.Equal(allowed ? 6 : 0, cache.OpenMappingHandles);
+    }
+
+    // null leaves the setting at its default, which is on
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    public async Task QueryMapsTheCacheFilesUnlessTurnedOff(bool? setting)
+    {
+        var config = new OpenXmlConfiguration { SharedStringCacheSize = 1 };
+        if (setting is { } enabled)
+            config.EnableSharedStringCacheMemoryMapping = enabled;
+
+        var handles = await OpenMappingHandlesAfterQueryAsync(config);
+
+        Assert.Equal(setting != false && TemporaryDirectoryAllowsMapping() ? 6 : 0, handles);
     }
 
     // Windows only: the drive query there looks at the drive letter and cannot see where a link leads.
     // A junction needs no special rights, unlike a symbolic link.
     [Fact]
-    public void DoesNotMapFilesBehindALinkOnWindows()
+    public async Task DoesNotMapFilesBehindALinkOnWindows()
     {
         if (Path.DirectorySeparatorChar != '\\')
             return;
 
-        // a 32-bit process maps nothing at all
-        if (!Environment.Is64BitProcess)
+        // where not even the target of the junction would be mapped, there is nothing to tell apart
+        if (!TemporaryDirectoryAllowsMapping())
             return;
 
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
@@ -131,6 +150,10 @@ public class SharedStringsDiskCacheTests
             Assert.Equal(0, OpenMappingHandlesFor(link));
             Assert.Equal(0, OpenMappingHandlesFor(link + Path.DirectorySeparatorChar)); // as Path.GetTempPath() ends
             Assert.Equal(0, OpenMappingHandlesFor(Path.Combine(link, "below")));
+
+            // the setting allows mapping but does not force it
+            var config = new OpenXmlConfiguration { SharedStringCacheSize = 1, SharedStringCachePath = link };
+            Assert.Equal(0, await OpenMappingHandlesAfterQueryAsync(config));
         }
         finally
         {
@@ -146,6 +169,50 @@ public class SharedStringsDiskCacheTests
             cache[0] = "value";
             Assert.Equal("value", cache[0]);
             return cache.OpenMappingHandles;
+        }
+    }
+
+    // Reads a workbook through the disk cache and looks at the cache while the reader still holds it
+    private static async Task<int> OpenMappingHandlesAfterQueryAsync(OpenXmlConfiguration config)
+    {
+        using var stream = CreateWorkbookWithSharedStrings();
+        await using var reader = await OpenXmlReader.CreateAsync(stream, config);
+
+        var read = await reader.QueryAsync(false, null, "A1")
+            .Select(row => (string?)row["A"])
+            .ToArrayAsync();
+
+        Assert.Equal(Texts, read);
+        return Assert.IsType<SharedStringsDiskCache>(reader.SharedStrings).OpenMappingHandles;
+    }
+
+    // Whether files in the temporary directory of this machine are to be mapped: not on a network drive, say,
+    // or behind a junction. Worked out here, not asked of the cache, so that a wrong check there fails the tests.
+    private static bool TemporaryDirectoryAllowsMapping()
+    {
+        if (!Environment.Is64BitProcess)
+            return false;
+
+        try
+        {
+            var path = Path.GetFullPath(Path.GetTempPath());
+            if (new DriveInfo(path).DriveType is not (DriveType.Fixed or DriveType.Ram))
+                return false;
+
+            if (Path.DirectorySeparatorChar != '\\')
+                return true;
+
+            for (var folder = path; folder is not null; folder = Path.GetDirectoryName(folder))
+            {
+                if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
+                    return false;
+            }
+
+            return true;
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or SecurityException)
+        {
+            return false;
         }
     }
 

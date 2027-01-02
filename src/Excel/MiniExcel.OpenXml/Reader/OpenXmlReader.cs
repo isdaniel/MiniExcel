@@ -495,7 +495,8 @@ internal partial class OpenXmlReader : IMiniExcelReader
         var idx = 0;
         if (_config.EnableSharedStringCache && sharedStringsEntry.Length >= _config.SharedStringCacheSize)
         {
-            SharedStrings = new SharedStringsDiskCache(_config.SharedStringCachePath);
+            // null leaves it to the cache to tell whether the directory can be mapped
+            SharedStrings = new SharedStringsDiskCache(_config.SharedStringCachePath, _config.EnableSharedStringCacheMemoryMapping ? null : false);
             await foreach (var sharedString in XmlReaderHelper.GetSharedStringsAsync(stream, cancellationToken, Ns).ConfigureAwait(false))
             {
                 SharedStrings[idx++] = sharedString;

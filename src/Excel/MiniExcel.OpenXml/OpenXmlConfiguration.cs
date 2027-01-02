@@ -62,6 +62,13 @@ public class OpenXmlConfiguration : MiniExcelBaseConfiguration
     /// </summary>
     public string SharedStringCachePath { get; set; } = Path.GetTempPath();
 
+    /// <summary>
+    /// Whether the files of the shared strings cache may be mapped into memory, which makes reading much faster.
+    /// They are mapped only in a 64-bit process and when <see cref="SharedStringCachePath" /> is on a local fixed or RAM drive.
+    /// Turn it off when such a drive is in fact backed by a network: an I/O error while reading mapped memory ends the process.
+    /// </summary>
+    public bool EnableSharedStringCacheMemoryMapping { get; set; } = true;
+
     public OpenXmlStyleOptions StyleOptions { get; set; } = new();
     public DynamicExcelSheetAttribute[]? DynamicSheets { get; set; }
     
