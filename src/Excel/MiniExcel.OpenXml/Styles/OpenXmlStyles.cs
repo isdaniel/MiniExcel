@@ -121,15 +121,20 @@ internal partial class OpenXmlStyles
                     {
                         _ = int.TryParse(reader.GetAttribute("numFmtId"), out var numFmtId);
                         var formatCode = reader.GetAttribute("formatCode");
-                                
+
                         //TODO: determine the type according to the format
+                        var format = new OpenXmlNumberFormatHelper(formatCode ?? "");
                         var type = typeof(string);
-                        if (DateTimeHelper.IsDateTimeFormat(formatCode))
+                        if (format.IsTimeSpanFormat)
+                        {
+                            type = typeof(TimeSpan?);
+                        }
+                        else if (format.IsDateTimeFormat)
                         {
                             type = typeof(DateTime?);
                         }
 
-                        openXmlStyles._customFormats.TryAdd(numFmtId, new NumberFormatString(formatCode, type));
+                        openXmlStyles._customFormats.TryAdd(numFmtId, new NumberFormatString(formatCode, type, format));
                         await reader.SkipAsync().ConfigureAwait(false);
                     }
                     else if (!await reader.SkipContentAsync(cancellationToken).ConfigureAwait(false))
@@ -205,11 +210,38 @@ internal partial class OpenXmlStyles
         if (sf?.Type is null)
             return value;
 
+        if (sf.Format is { IsValid: true })
+        {
+            var section = sf.Format.GetSection(number);
+            if (section is null)
+                return value;
+
+            if (section.Type == SectionType.Date)
+                return DateTimeHelper.IsValidOADateTime(number) ? DateTime.FromOADate(number) : value;
+
+            if (section.Type == SectionType.Duration)
+            {
+                var milliseconds = Math.Round(number * 86400000d);
+                return milliseconds >= TimeSpan.MinValue.TotalMilliseconds &&
+                       milliseconds <= TimeSpan.MaxValue.TotalMilliseconds
+                    ? TimeSpan.FromMilliseconds(milliseconds)
+                    : value;
+            }
+
+            return value;
+        }
+
         if (sf.Type == typeof(DateTime?))
             return DateTimeHelper.IsValidOADateTime(number) ? DateTime.FromOADate(number) : value;
 
         if (sf.Type == typeof(TimeSpan?))
-            return TimeSpan.FromMilliseconds(Math.Round(number * 86400000d));
+        {
+            var milliseconds = Math.Round(number * 86400000d);
+            return milliseconds >= TimeSpan.MinValue.TotalMilliseconds &&
+                   milliseconds <= TimeSpan.MaxValue.TotalMilliseconds
+                ? TimeSpan.FromMilliseconds(milliseconds)
+                : value;
+        }
 
         return value;
     }
@@ -261,10 +293,11 @@ internal partial class OpenXmlStyles
     };
 }
 
-internal class NumberFormatString(string? formatCode, Type type, bool needConvertToString = false)
+internal class NumberFormatString(string? formatCode, Type type, OpenXmlNumberFormatHelper? format = null, bool needConvertToString = false)
 {
     public string? FormatCode { get; } = formatCode;
     public Type Type { get; set; } = type;
+    public OpenXmlNumberFormatHelper? Format { get; } = format;
     public bool NeedConvertToString { get; } = needConvertToString;
 }
 

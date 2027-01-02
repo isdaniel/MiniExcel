@@ -429,6 +429,70 @@ public class MiniExcelOpenXmlImporterTests(ITestOutputHelper output)
         Assert.Equal(TimeSpan.FromSeconds(11), (TimeSpan)row.Duration);
     }
 
+    private sealed class DurationRow
+    {
+        public TimeSpan? Total { get; set; }
+    }
+
+    [Fact]
+    public void CustomDurationFormatReadsAsTimeSpan()
+    {
+        using var path = AutoDeletingPath.Create();
+        using (var workbook = new XLWorkbook())
+        {
+            var sheet = workbook.AddWorksheet();
+            sheet.Cell("A1").Value = "Total";
+            sheet.Cell("A2").Value = 1.260416666666667;
+            sheet.Cell("A3").Value = 0.3125;
+            sheet.Range("A2:A3").Style.NumberFormat.Format = "[h]:mm";
+            workbook.SaveAs(path.ToString());
+        }
+
+        var row = _excelImporter.Query(path.ToString(), true).First();
+        Assert.Equal(new TimeSpan(30, 15, 0), (TimeSpan)row.Total);
+
+        var rows = _excelImporter.Query<DurationRow>(path.ToString()).ToList();
+        Assert.Equal(new TimeSpan(30, 15, 0), rows[0].Total);
+        Assert.Equal(new TimeSpan(7, 30, 0), rows[1].Total);
+    }
+
+    [Fact]
+    public void CustomDurationFormatUsesApplicableSectionAndRange()
+    {
+        using var path = AutoDeletingPath.Create();
+        using (var workbook = new XLWorkbook())
+        {
+            var sheet = workbook.AddWorksheet();
+            sheet.Cell("A1").Value = "Negative";
+            sheet.Cell("A2").Value = -2.5;
+            sheet.Cell("A2").Style.NumberFormat.Format = "[h]:mm;0.00";
+
+            sheet.Cell("B1").Value = "Conditional";
+            sheet.Cell("B2").Value = 2.5;
+            sheet.Cell("B2").Style.NumberFormat.Format = "[<1][h]:mm;0.00";
+
+            sheet.Cell("C1").Value = "Date";
+            sheet.Cell("C2").Value = 45000;
+            sheet.Cell("C2").Style.NumberFormat.Format = "yyyy-mm-dd;[h]:mm";
+
+            sheet.Cell("D1").Value = "Color";
+            sheet.Cell("D2").Value = 1.5;
+            sheet.Cell("D2").Style.NumberFormat.Format = "[Magenta]0.00";
+
+            sheet.Cell("E1").Value = "Overflow";
+            sheet.Cell("E2").Value = 11000000d;
+            sheet.Cell("E2").Style.NumberFormat.Format = "[h]:mm";
+            workbook.SaveAs(path.ToString());
+        }
+
+        var row = _excelImporter.Query(path.ToString(), true).Single();
+        Assert.Equal(-2.5d, row.Negative);
+        Assert.Equal(2.5d, row.Conditional);
+        Assert.Equal(new DateTime(2023, 3, 15), row.Date);
+        Assert.Equal(1.5d, row.Color);
+        Assert.Equal(11000000d, row.Overflow);
+    }
+
     [Fact]
     public void TestDatetimeSpanFormat_ClosedXml()
     {

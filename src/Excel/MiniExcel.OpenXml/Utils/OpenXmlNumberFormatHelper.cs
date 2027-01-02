@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT
 // Copied and modified from https://github.com/andersnm/ExcelNumberFormat
 
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace Apache.Luovell.OpenXml.Utils;
 
 /// <summary>
@@ -53,6 +56,8 @@ internal class OpenXmlNumberFormatHelper
     public bool IsTimeSpanFormat { get; }
 
     internal List<Section> Sections { get; }
+
+    internal Section? GetSection(double value) => Evaluator.GetSection(Sections, value);
 }
 
 internal static class Evaluator
@@ -65,8 +70,10 @@ internal static class Evaluator
         {
             string => sections.Count >= 4 ? sections[3] : null,
             DateTime => GetFirstSection(sections, SectionType.Date), // TODO: Check date conditions need date helpers and Date1904 knowledge
-            TimeSpan => GetNumericSection(sections),
-            double or int or short => GetNumericSection(sections),
+            TimeSpan timeSpan => GetNumericSection(sections, timeSpan.TotalDays),
+            double number => GetNumericSection(sections, number),
+            int integer => GetNumericSection(sections, integer),
+            short shortNumber => GetNumericSection(sections, shortNumber),
             _ => null
         };
     }
@@ -76,9 +83,36 @@ internal static class Evaluator
         return sections.FirstOrDefault(section => section.Type == type);
     }
 
-    private static Section? GetNumericSection(List<Section> sections)
+    private static Section? GetNumericSection(List<Section> sections, double value)
     {
-        return sections.Count < 3 ? null : sections[2];
+        var numericSections = sections.Take(Math.Min(sections.Count, 3)).ToList();
+        if (numericSections.Any(section => section.Condition is not null))
+        {
+            Section? fallback = null;
+            foreach (var section in numericSections)
+            {
+                if (section.Condition is null)
+                {
+                    fallback ??= section;
+                }
+                else if (section.Condition.Matches(value))
+                {
+                    return section;
+                }
+            }
+
+            return fallback;
+        }
+
+        return numericSections.Count switch
+        {
+            0 => null,
+            1 => numericSections[0],
+            2 => value < 0 ? numericSections[1] : numericSections[0],
+            _ when value > 0 => numericSections[0],
+            _ when value < 0 => numericSections[1],
+            _ => numericSections[2]
+        };
     }
 }
 
@@ -98,6 +132,21 @@ internal class Section
     public int SectionIndex { get; set; }
     public SectionType Type { get; set; }
     public List<string>? GeneralTextDateDurationParts { get; set; }
+    public SectionCondition? Condition { get; set; }
+}
+
+internal sealed class SectionCondition(string comparison, double value)
+{
+    public bool Matches(double actual) => comparison switch
+    {
+        "<" => actual < value,
+        ">" => actual > value,
+        "<=" => actual <= value,
+        ">=" => actual >= value,
+        "=" => actual == value,
+        "<>" => actual != value,
+        _ => false
+    };
 }
 
 internal class FractionSection
@@ -686,12 +735,43 @@ internal static class Parser
             return null;
         }
 
+        SectionCondition? condition = null;
+        foreach (var token in tokens)
+        {
+            if (TryParseCondition(token, out condition))
+                break;
+        }
+
         return new Section
         {
             Type = type,
             SectionIndex = index,
-            GeneralTextDateDurationParts = generalTextDateDuration
+            GeneralTextDateDurationParts = generalTextDateDuration,
+            Condition = condition
         };
+    }
+
+    private static bool TryParseCondition(string token, out SectionCondition? condition)
+    {
+        condition = null;
+        if (token.Length < 4 || token[0] != '[' || token[^1] != ']')
+            return false;
+
+        var comparison = token.Substring(1);
+        var comparisonLength = comparison.StartsWith("<=", StringComparison.Ordinal) ||
+                                comparison.StartsWith(">=", StringComparison.Ordinal) ||
+                                comparison.StartsWith("<>", StringComparison.Ordinal)
+            ? 2
+            : comparison[0] is '<' or '>' or '=' ? 1 : 0;
+        if (comparisonLength == 0)
+            return false;
+
+        var valueText = comparison.Substring(comparisonLength, comparison.Length - comparisonLength - 1);
+        if (!double.TryParse(valueText, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            return false;
+
+        condition = new SectionCondition(comparison.Substring(0, comparisonLength), value);
+        return true;
     }
 
     internal static int ParseNumberTokens(List<string> tokens, int startPosition, out List<string>? beforeDecimal, out bool decimalSeparator, out List<string>? afterDecimal)
@@ -1014,10 +1094,9 @@ internal static class Token
         string.Compare(token, "a/p", StringComparison.OrdinalIgnoreCase) == 0 ||
         IsDurationPart(token);
 
-    public static bool IsDurationPart(string token) =>
-        token.StartsWith("[h", StringComparison.OrdinalIgnoreCase) ||
-        token.StartsWith("[m", StringComparison.OrdinalIgnoreCase) ||
-        token.StartsWith("[s", StringComparison.OrdinalIgnoreCase);
+    private static readonly Regex DurationPart = new(@"\A\[(h+|m+|s+)\]\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    public static bool IsDurationPart(string token) => DurationPart.IsMatch(token);
 
     public static bool IsDigit09(string token) => token == "0" || IsDigit19(token);
 
